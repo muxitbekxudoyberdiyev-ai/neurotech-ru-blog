@@ -1,15 +1,16 @@
 {
   "id": "2026-12-12-ai-crypto-cracks",
   "format": "short",
-  "stage": "uploaded_private",
+  "stage": "published",
   "factcheck": "PASS",
   "qc": "PASS",
   "youtube_video_id": "oZqZsk9ZvV0",
   "blog_slug": "ai-crypto-cracks",
-  "updated": "2026-12-13T05:00:00+03:00",
+  "updated": "2026-12-13T06:00:00+03:00",
   "instagram": {
     "account": "neurotech_ru",
     "status": "published",
     "date": "2026-12-13"
-  }
+  },
+  "youtube_privacy": "public"
 }

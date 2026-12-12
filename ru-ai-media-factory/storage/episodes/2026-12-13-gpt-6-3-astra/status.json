@@ -1,15 +1,16 @@
 {
   "id": "2026-12-13-gpt-6-3-astra",
   "format": "short",
-  "stage": "uploaded_private",
+  "stage": "published",
   "factcheck": "PASS",
   "qc": "PASS",
   "youtube_video_id": "A5T4DRVD1rY",
   "blog_slug": "gpt-6-3-astra",
-  "updated": "2026-12-13T05:00:00+03:00",
+  "updated": "2026-12-13T06:00:00+03:00",
   "instagram": {
     "account": "neurotech_ru",
     "status": "published",
     "date": "2026-12-13"
-  }
+  },
+  "youtube_privacy": "public"
 }
