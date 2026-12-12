@@ -32,7 +32,7 @@ export default defineAstroPaperConfig({
   socials: [
     {
       name: "youtube",
-      url: "https://www.youtube.com/@%D0%98%D0%98%D0%BA%D0%BE%D0%BD%D1%82%D0%B5%D0%BD%D1%82_23",
+      url: "https://www.youtube.com/@neurotech-ru",
       linkTitle: "NeuroTech RU на YouTube",
     },
     {
