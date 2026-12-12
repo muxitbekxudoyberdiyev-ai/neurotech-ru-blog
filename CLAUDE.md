@@ -9,7 +9,8 @@ https://muxitbekxudoyberdiyev-ai.github.io/neurotech-ru-blog/.
   and `docs/EDITORIAL_STANDARDS.md` is the editorial standard that every agent follows.
 - `blog/`: Astro (AstroPaper) blog. Run pnpm through `npx pnpm@11.3.0`; it is not installed globally.
 - `.claude/agents/`: specialist agents (trend-researcher, competitor-analyst, script-writer,
-  fact-checker, seo-packager, thumbnail-designer, blog-writer, video-editor, quality-controller).
+  fact-checker, seo-packager, thumbnail-designer, blog-writer, video-editor, quality-controller,
+  voice-director, motion-designer).
 - `.claude/skills/video-production/`: end-to-end episode workflow. Use it to make a video.
 
 ## Rules

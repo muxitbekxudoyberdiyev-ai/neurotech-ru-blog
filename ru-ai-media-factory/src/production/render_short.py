@@ -62,6 +62,11 @@ def ffbin(name: str) -> str:
 
 # ---------------------------------------------------------------- background
 def background(seed: int = 0) -> Image.Image:
+    return background_parts(seed)[0]
+
+
+def background_parts(seed: int = 0) -> tuple[Image.Image, list[tuple[int, int]]]:
+    """Background image plus the neural-grid node positions (for animated pulses)."""
     img = Image.new("RGB", (W, H), MIDNIGHT)
     d = ImageDraw.Draw(img)
     for y in range(H):  # vertical gradient midnight -> navy -> midnight
@@ -89,7 +94,7 @@ def background(seed: int = 0) -> Image.Image:
     grid.putalpha(Image.eval(grid.getchannel("A"), lambda v: v).point(lambda v: v))
     faded = Image.composite(Image.new("RGBA", (W, H), (0, 0, 0, 0)), grid, mask)
     img.paste(faded, (0, 0), faded)
-    return img
+    return img, pts
 
 
 def glow_layer(draw_fn, blur: int = 26, strength: float = 1.6) -> Image.Image:
@@ -378,7 +383,8 @@ def chunk_words(words: list[dict], max_words: int = 4, max_chars: int = 22) -> l
     return chunks
 
 
-def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: int):
+def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: int,
+                 since_word: float = 99, since_chunk: float = 99):
     d = ImageDraw.Draw(img)
     f = caption_font(84)
     toks = [words[i]["w"] for i in idxs]
@@ -399,15 +405,24 @@ def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: i
     # a dash/quote is never highlighted on its own: keep the highlight on the previous word
     if active in idxs and not re.sub(r"[\W_]+", "", words[active]["w"]) and idxs.index(active) > 0:
         active = idxs[idxs.index(active) - 1]
-    y = 1330 if len(lines) == 1 else 1290
+    # kinetic captions: a new chunk slides up 24 px over 5 frames, the active word pops
+    y = (1330 if len(lines) == 1 else 1290) + 24 * (1 - ease_out_cubic(since_chunk / 5))
+    pop = 1 + 0.08 * math.sin(math.pi * since_word / 6) if 0 <= since_word < 6 else 1.0
     for ln in lines:
         full = " ".join(words[i]["w"] for i in ln)
         x = (W - d.textlength(full, font=f)) / 2
         for i in ln:
             t = words[i]["w"].replace("--", "—").replace("<<", "«").replace(">>", "»")
-            col = BLUE if i == active else (255, 255, 255)
-            d.text((x, y), t, font=f, fill=col, stroke_width=8, stroke_fill=(0, 0, 0))
-            x += d.textlength(t + " ", font=f)
+            tw = d.textlength(t, font=f)
+            if i == active and pop > 1 and len(re.sub(r"[\W_]+", "", t)) >= 4:
+                fb = caption_font(int(fs * pop))
+                tw2 = d.textlength(t, font=fb)
+                d.text((x + tw / 2 - tw2 / 2, y - fs * (pop - 1) * 0.6), t, font=fb, fill=BLUE,
+                       stroke_width=8, stroke_fill=(0, 0, 0))
+            else:
+                col = BLUE if i == active else (255, 255, 255)
+                d.text((x, y), t, font=f, fill=col, stroke_width=8, stroke_fill=(0, 0, 0))
+            x += d.textlength(t + " ", font=f)  # advance by the base font so the line never jumps
         y += 104
 
 
@@ -449,6 +464,134 @@ def scene_image(sc: dict, seed: int) -> Image.Image:
     return base
 
 
+# ---------------------------------------------------------------- motion (see brand/MOTION.md)
+BG_SCALE = 1.12      # background rendered larger so the camera can drift
+TRANSITION = 10      # frames, zoom-through between scenes
+
+
+def _clamp(t: float) -> float:
+    return 0.0 if t < 0 else 1.0 if t > 1 else t
+
+
+def ease_out_cubic(t: float) -> float:
+    t = _clamp(t)
+    return 1 - (1 - t) ** 3
+
+
+def ease_out_back(t: float, s: float = 1.70158) -> float:
+    t = _clamp(t)
+    return 1 + (s + 1) * (t - 1) ** 3 + s * (t - 1) ** 2
+
+
+def ease_in_out_sine(t: float) -> float:
+    return -(math.cos(math.pi * _clamp(t)) - 1) / 2
+
+
+def with_alpha(img: Image.Image, a: float) -> Image.Image:
+    if a >= 1:
+        return img
+    out = img.copy()
+    out.putalpha(out.getchannel("A").point(lambda v: int(v * a)))
+    return out
+
+
+def zoom(img: Image.Image, z: float) -> Image.Image:
+    cw, ch = int(W / z), int(H / z)
+    if z >= 1:
+        return img.crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H), Image.BILINEAR)
+    small = img.resize((int(W * z), int(H * z)), Image.BILINEAR)
+    out = Image.new(img.mode, (W, H), (*MIDNIGHT, 255) if img.mode == "RGBA" else MIDNIGHT)
+    out.paste(small, ((W - small.width) // 2, (H - small.height) // 2))
+    return out
+
+
+def make_vignette() -> Image.Image:
+    sw, sh = W // 10, H // 10
+    m = Image.new("L", (sw, sh), 0)
+    px = m.load()
+    for y in range(sh):
+        for x in range(sw):
+            r = math.hypot((x - sw / 2) / (sw / 2), (y - sh / 2) / (sh / 2))
+            px[x, y] = int(140 * _clamp((r - 0.55) / 0.75) ** 1.5)
+    m = m.resize((W, H), Image.BILINEAR)
+    v = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    v.putalpha(m)
+    return v
+
+
+def make_grain(n: int = 6) -> list[Image.Image]:
+    tiles = []
+    alpha = Image.new("L", (W, H), 9)
+    for _ in range(n):
+        g = Image.effect_noise((W // 2, H // 2), 48).resize((W, H), Image.NEAREST)
+        tiles.append(Image.merge("RGBA", (g, g, g, alpha)))
+    return tiles
+
+
+def label_sprite(text: str) -> tuple[Image.Image, tuple[int, int]] | None:
+    if not text:
+        return None
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_label(layer, text, 1.0)
+    bbox = layer.getbbox()
+    return (layer.crop(bbox), (bbox[0], bbox[1])) if bbox else None
+
+
+def scene_layers(sc: dict, seed: int) -> dict:
+    """Pre-render everything static for a scene: big background, icon sprite, label sprite, pulses."""
+    import random
+    bg, pts = background_parts(seed)
+    big = bg.resize((int(W * BG_SCALE), int(H * BG_SCALE)), Image.BILINEAR).convert("RGBA")
+    icon = ICONS[sc["icon"]]
+    layer = glow_layer(lambda d: icon(d, **sc.get("icon_opts", {})))
+    bbox = layer.getbbox() or (0, 0, W, H)
+    rnd = random.Random(seed * 7 + 3)
+    # pulses run along grid edges away from the calm centre (where the icon lives)
+    edges = [(a, b) for i, a in enumerate(pts) for b in pts[i + 1:]
+             if math.dist(a, b) < 260 and (max(a[1], b[1]) < 430 or min(a[1], b[1]) > 1420)]
+    rnd.shuffle(edges)
+    pulses = [(a, b, rnd.random(), 0.45 + rnd.random() * 0.35) for a, b in edges[:9]]
+    return {"bg": big, "sprite": layer.crop(bbox),
+            "center": ((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2),
+            "label": label_sprite(sc.get("label", "")), "pulses": pulses}
+
+
+def compose(S: dict, t: float, since: float, local: float, icon: bool = True, first: bool = False) -> Image.Image:
+    """Background with camera drift + pulses, and the icon with entry/breathing/push-in."""
+    dx = 14 * math.sin(2 * math.pi * t / 7)
+    dy = 10 * math.sin(2 * math.pi * t / 9 + 1.3)
+    bw, bh = S["bg"].size
+    bx = (bw - W) // 2 - int(dx * 0.5)
+    by = (bh - H) // 2 - int(dy * 0.5)
+    fr = S["bg"].crop((bx, by, bx + W, by + H))
+    d = ImageDraw.Draw(fr)
+    for a, b, phase, speed in S["pulses"]:
+        ph = (t * speed + phase) % 1
+        x = (a[0] + (b[0] - a[0]) * ph) * BG_SCALE - bx
+        y = (a[1] + (b[1] - a[1]) * ph) * BG_SCALE - by
+        k = math.sin(math.pi * ph)
+        for r, s in ((14, 0.30), (7, 1.0)):  # soft halo + bright core, blended against the dark bg
+            c = tuple(int(MIDNIGHT[i] + (BLUE[i] - MIDNIGHT[i]) * k * s) for i in range(3))
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(*c, 255))
+    if not icon:
+        return fr
+    s0 = 0.6 if first else 0.8
+    s = (s0 + (1 - s0) * ease_out_back(since / 14, 2.2)) * (1 + 0.08 * local)
+    sp = S["sprite"]
+    s = min(s, (W - 70) / sp.width)  # wide icons never touch the frame edges
+    sp = sp.resize((max(1, int(sp.width * s)), max(1, int(sp.height * s))), Image.BILINEAR)
+    if since < 8:
+        sp = with_alpha(sp, since / 8)
+    cx = S["center"][0] + dx * 1.2
+    cy = S["center"][1] + dy * 1.2 + 9 * math.sin(2 * math.pi * t / 3.2)
+    x, y = int(cx - sp.width / 2), int(cy - sp.height / 2)
+    if x < 0 or y < 0:  # alpha_composite needs a non-negative destination
+        sp = sp.crop((max(0, -x), max(0, -y), sp.width, sp.height))
+        x, y = max(0, x), max(0, y)
+    fr.alpha_composite(sp, (x, y))
+    return fr
+
+
 def render_cover(spec: dict, out: Path, size=(W, H)):
     img = scene_image({"icon": spec["icon"], "icon_opts": spec.get("icon_opts", {})}, 7)
     d = ImageDraw.Draw(img)
@@ -475,6 +618,7 @@ def main() -> None:
     ap.add_argument("--preview", action="store_true", help="save a few PNG frames only")
     ap.add_argument("--tempo", type=float, default=1.0, help="audio speed-up (atempo); word timings are scaled")
     ap.add_argument("--tail", type=float, default=0.6, help="seconds of silence after the last word")
+    ap.add_argument("--at", default="", help="with --preview: comma-separated seconds to save frames at")
     args = ap.parse_args()
 
     ep = EPISODES / args.episode_id
@@ -490,7 +634,8 @@ def main() -> None:
     total = words[-1]["end"] + args.tail
     ends = starts[1:] + [total]
     print(f"duration {total:.1f}s, {len(scenes)} scenes")
-    imgs = [scene_image(sc, i) for i, sc in enumerate(scenes)]
+    layers = [scene_layers(sc, i) for i, sc in enumerate(scenes)]
+    vignette = make_vignette()  # film grain dropped: it made files ~6x larger (see MOTION.md)
     chunks = chunk_words(words)
 
     if "cover" in spec:
@@ -505,28 +650,42 @@ def main() -> None:
                                  "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", str(tmp)],
                                 stdin=subprocess.PIPE)
     preview_at = {int(s * FPS) + 20 for s in starts}
-    fade = 8
+    if args.at:
+        preview_at = {int(float(x) * FPS) for x in args.at.split(",")}
+    brand = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_brand(brand)
+    bb = brand.getbbox()
+    brand, brand_xy = brand.crop(bb), (bb[0], bb[1])
     for n in range(nframes):
         if args.preview and n not in preview_at:
             continue
         t = n / FPS
         k = max(i for i, s in enumerate(starts) if s <= t)
         local = (t - starts[k]) / max(0.1, ends[k] - starts[k])
-        z = 1.0 + 0.06 * local  # slow push-in
-        cw, ch = int(W / z), int(H / z)
-        fr = imgs[k].crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H), Image.BILINEAR)
         since = (t - starts[k]) * FPS
-        if k > 0 and since < fade:  # crossfade from previous scene
-            prev = imgs[k - 1].resize((W, H))
-            fr = Image.blend(prev, fr, since / fade)
-        draw_label(fr, scenes[k].get("label", ""), min(1.0, since / 10))
+        fr = compose(layers[k], t, since, local, first=(k == 0))
+        if k > 0 and since < TRANSITION:  # zoom-through: old scene pushes out, new settles in
+            e = since / TRANSITION
+            old = compose(layers[k - 1], t, 99, 1.0)
+            empty = compose(layers[k], t, since, local, icon=False)
+            out = Image.blend(zoom(old, 1 + 0.12 * ease_in_out_sine(e)), empty, ease_out_cubic(e / 0.6))
+            fr = Image.blend(out, zoom(fr, 1.08 - 0.08 * ease_in_out_sine(e)), ease_out_cubic((e - 0.4) / 0.6))
+        fr.alpha_composite(vignette)
+        fr.alpha_composite(brand, brand_xy)
+        lab = layers[k]["label"]
+        if lab:  # label slides up 40 px and fades in, 3 frames after the icon starts entering
+            p = ease_out_cubic((since - 3) / 10)
+            if p > 0:
+                fr.alpha_composite(with_alpha(lab[0], p), (lab[1][0], lab[1][1] + int(40 * (1 - p))))
         active = next((i for i, w in enumerate(words) if w["start"] <= t < w["end"] + 0.12), None)
         if active is None:
             past = [i for i, w in enumerate(words) if w["end"] <= t]
             active = past[-1] if past and t - words[past[-1]]["end"] < 0.35 else None
         if active is not None:
             ch_idx = next(c for c in chunks if active in c)
-            draw_caption(fr, words, ch_idx, active)
+            draw_caption(fr, words, ch_idx, active,
+                         since_word=(t - words[active]["start"]) * FPS,
+                         since_chunk=(t - words[ch_idx[0]]["start"]) * FPS)
         rgb = fr.convert("RGB")
         if args.preview:
             if n in preview_at:
