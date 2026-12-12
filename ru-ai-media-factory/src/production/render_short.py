@@ -1,0 +1,547 @@
+"""Render a branded 1080x1920 Short from scenes.json + words.json + TTS audio.
+
+Usage:
+    python -m src.production.render_short <episode_id> [--preview]
+
+Inputs (storage/episodes/<id>/):
+  scenes.json  {"scenes": [{"start": "first words of block", "label": "...", "icon": "lock",
+                             "icon_opts": {...}}], "cover": {...}}
+  words.json   produced by src.production.tts
+  storage/audio/<id>.mp3
+Outputs (storage/videos/<id>/): final.mp4, cover.png, frame_<n>.png (preview)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+ROOT = Path(__file__).resolve().parents[2]
+EPISODES = ROOT / "storage" / "episodes"
+AUDIO = ROOT / "storage" / "audio"
+VIDEOS = ROOT / "storage" / "videos"
+
+W, H, FPS = 1080, 1920, 30
+MIDNIGHT = (9, 13, 24)
+NAVY = (23, 37, 84)
+BLUE = (59, 130, 246)
+VIOLET = (139, 92, 246)
+SILVER = (229, 231, 235)
+FONTS = Path("C:/Windows/Fonts")
+
+
+def font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
+    try:
+        f = ImageFont.truetype(str(FONTS / "bahnschrift.ttf"), size)
+        f.set_variation_by_name("Bold" if bold else "Regular")
+        return f
+    except Exception:
+        return ImageFont.truetype(str(FONTS / ("segoeuib.ttf" if bold else "segoeui.ttf")), size)
+
+
+def caption_font(size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(str(FONTS / "segoeuib.ttf"), size)
+
+
+def ffbin(name: str) -> str:
+    p = shutil.which(name)
+    if p:
+        return p
+    alt = Path.home() / "AppData/Local/Microsoft/WinGet/Links" / f"{name}.exe"
+    if alt.exists():
+        return str(alt)
+    sys.exit(f"{name} not found")
+
+
+# ---------------------------------------------------------------- background
+def background(seed: int = 0) -> Image.Image:
+    img = Image.new("RGB", (W, H), MIDNIGHT)
+    d = ImageDraw.Draw(img)
+    for y in range(H):  # vertical gradient midnight -> navy -> midnight
+        t = 1 - abs(y / H - 0.45) / 0.55
+        t = max(0.0, min(1.0, t)) ** 1.6
+        c = tuple(int(MIDNIGHT[i] + (NAVY[i] - MIDNIGHT[i]) * t * 0.85) for i in range(3))
+        d.line([(0, y), (W, y)], fill=c)
+    grid = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    g = ImageDraw.Draw(grid)
+    import random
+    rnd = random.Random(seed)
+    pts = [(rnd.randint(0, W), rnd.randint(0, H)) for _ in range(46)]
+    for i, a in enumerate(pts):
+        for b in pts[i + 1:]:
+            dist = math.dist(a, b)
+            if dist < 260:
+                g.line([a, b], fill=(*BLUE, int(55 * (1 - dist / 260))), width=2)
+    for p in pts:
+        r = rnd.randint(3, 6)
+        g.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=(*BLUE, 120))
+    # keep the centre calmer so the icon reads
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).ellipse([-200, 300, W + 200, 1500], fill=200)
+    mask = mask.filter(ImageFilter.GaussianBlur(160))
+    grid.putalpha(Image.eval(grid.getchannel("A"), lambda v: v).point(lambda v: v))
+    faded = Image.composite(Image.new("RGBA", (W, H), (0, 0, 0, 0)), grid, mask)
+    img.paste(faded, (0, 0), faded)
+    return img
+
+
+def glow_layer(draw_fn, blur: int = 26, strength: float = 1.6) -> Image.Image:
+    """Draw shapes with draw_fn(ImageDraw) on a transparent layer and add a soft glow."""
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_fn(ImageDraw.Draw(layer))
+    glow = layer.filter(ImageFilter.GaussianBlur(blur))
+    a = glow.getchannel("A").point(lambda v: min(255, int(v * strength)))
+    glow.putalpha(a)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(glow)
+    out.alpha_composite(layer)
+    return out
+
+
+# ---------------------------------------------------------------- icons
+CX, CY = W // 2, 860
+
+
+def icon_lock(d: ImageDraw.ImageDraw, crack: bool = False, **_):
+    bw, bh = 420, 340
+    x0, y0 = CX - bw // 2, CY - 40
+    d.arc([CX - 140, y0 - 250, CX + 140, y0 + 30], 180, 360, fill=SILVER, width=34)
+    d.line([CX - 140, y0 - 110, CX - 140, y0 + 10], fill=SILVER, width=34)
+    d.line([CX + 140, y0 - 110, CX + 140, y0 + 10], fill=SILVER, width=34)
+    d.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=48, fill=(30, 52, 120), outline=SILVER, width=10)
+    d.ellipse([CX - 34, y0 + 110, CX + 34, y0 + 178], fill=SILVER)
+    d.polygon([(CX - 18, y0 + 160), (CX + 18, y0 + 160), (CX + 10, y0 + 250), (CX - 10, y0 + 250)], fill=SILVER)
+    if crack:
+        pts = [(x0 + 70, y0 + 8), (x0 + 120, y0 + 90), (x0 + 95, y0 + 140), (x0 + 150, y0 + 220),
+               (x0 + 128, y0 + 270), (x0 + 175, y0 + bh - 8)]
+        d.line(pts, fill=BLUE, width=7, joint="curve")
+        d.line([(x0 + 95, y0 + 140), (x0 + 60, y0 + 175)], fill=BLUE, width=5)
+
+
+def icon_formula(d: ImageDraw.ImageDraw, **_):
+    # deliberately abstract symbols: no recognisable real algorithm (fact-check rule)
+    f = ImageFont.truetype(str(FONTS / "cambria.ttc"), 104)
+    rows = ["f(x, k) → y", "∑ ∂ π ⊕ λ", "g(y) ≟ x"]
+    for i, r in enumerate(rows):
+        tw = d.textlength(r, font=f)
+        d.text((CX - tw / 2, CY - 230 + i * 170), r, font=f, fill=SILVER if i != 1 else BLUE)
+    d.line([CX - 330, CY + 300, CX + 330, CY + 300], fill=(*VIOLET, 255), width=6)
+
+
+def icon_shield(d: ImageDraw.ImageDraw, label: str = "", **_):
+    top, bot = CY - 300, CY + 320
+    pts = [(CX, top), (CX + 270, top + 80), (CX + 250, CY + 80), (CX, bot), (CX - 250, CY + 80), (CX - 270, top + 80)]
+    d.polygon(pts, fill=(30, 52, 120), outline=SILVER)
+    d.line(pts + [pts[0]], fill=SILVER, width=12, joint="curve")
+    d.line([(CX - 110, CY), (CX - 25, CY + 90), (CX + 130, CY - 90)], fill=BLUE, width=30, joint="curve")
+    if label:
+        f = font(54)
+        tw = d.textlength(label, font=f)
+        d.text((CX - tw / 2, bot + 40), label, font=f, fill=BLUE)
+
+
+def icon_timeline(d: ImageDraw.ImageDraw, marks=("2026", "2027"), **_):
+    y = CY + 40
+    d.line([CX - 400, y, CX + 400, y], fill=SILVER, width=10)
+    xs = [CX - 280, CX + 280]
+    f = font(80)
+    for i, (x, m) in enumerate(zip(xs, marks)):
+        c = SILVER if i == 0 else BLUE
+        d.ellipse([x - 38, y - 38, x + 38, y + 38], fill=c)
+        tw = d.textlength(m, font=f)
+        d.text((x - tw / 2, y - 170), m, font=f, fill=c)
+    d.polygon([(CX + 400, y - 30), (CX + 450, y), (CX + 400, y + 30)], fill=SILVER)
+
+
+def icon_browser(d: ImageDraw.ImageDraw, **_):
+    x0, y0, x1, y1 = CX - 400, CY - 280, CX + 400, CY + 280
+    d.rounded_rectangle([x0, y0, x1, y1], radius=36, fill=(20, 30, 70), outline=SILVER, width=10)
+    d.line([x0, y0 + 90, x1, y0 + 90], fill=SILVER, width=8)
+    for i in range(3):
+        d.ellipse([x0 + 40 + i * 60, y0 + 30, x0 + 76 + i * 60, y0 + 66], fill=SILVER)
+    d.rounded_rectangle([x0 + 230, y0 + 26, x1 - 40, y0 + 70], radius=20, outline=BLUE, width=5)
+    lx = x0 + 262
+    d.rounded_rectangle([lx, y0 + 40, lx + 24, y0 + 62], radius=4, fill=BLUE)
+    d.arc([lx + 2, y0 + 28, lx + 22, y0 + 50], 180, 360, fill=BLUE, width=4)
+    for i in range(4):
+        d.rounded_rectangle([x0 + 60, y0 + 150 + i * 90, x1 - 60 - (i % 2) * 200, y0 + 190 + i * 90], radius=18, fill=(45, 70, 140))
+
+
+def icon_update(d: ImageDraw.ImageDraw, **_):
+    r = 260
+    d.arc([CX - r, CY - r, CX + r, CY + r], 200, 340, fill=BLUE, width=40)
+    d.arc([CX - r, CY - r, CX + r, CY + r], 20, 160, fill=SILVER, width=40)
+    d.polygon([(CX + 250, CY - 150), (CX + 330, CY - 40), (CX + 170, CY - 40)], fill=BLUE)
+    d.polygon([(CX - 250, CY + 150), (CX - 330, CY + 40), (CX - 170, CY + 40)], fill=SILVER)
+
+
+def icon_question(d: ImageDraw.ImageDraw, **_):
+    d.ellipse([CX - 300, CY - 300, CX + 300, CY + 300], outline=BLUE, width=16)
+    f = font(440)
+    tw = d.textlength("?", font=f)
+    d.text((CX - tw / 2, CY - 300), "?", font=f, fill=SILVER)
+
+
+def icon_chat(d: ImageDraw.ImageDraw, **_):
+    x0, y0, x1, y1 = CX - 380, CY - 260, CX + 380, CY + 180
+    d.rounded_rectangle([x0, y0, x1, y1], radius=60, fill=(30, 52, 120), outline=SILVER, width=10)
+    d.polygon([(x0 + 120, y1 - 5), (x0 + 120, y1 + 140), (x0 + 260, y1 - 5)], fill=SILVER)
+    for i in range(3):
+        cx = CX - 180 + i * 180
+        d.ellipse([cx - 40, CY - 80, cx + 40, CY], fill=BLUE if i == 1 else SILVER)
+
+
+def icon_clock24(d: ImageDraw.ImageDraw, text: str = "24 ч", **_):
+    r = 300
+    d.ellipse([CX - r, CY - r, CX + r, CY + r], fill=(20, 30, 70), outline=SILVER, width=14)
+    d.arc([CX - r, CY - r, CX + r, CY + r], -90, 250, fill=BLUE, width=26)
+    for k in range(12):
+        a = math.radians(k * 30)
+        d.line([CX + math.sin(a) * (r - 50), CY - math.cos(a) * (r - 50),
+                CX + math.sin(a) * (r - 20), CY - math.cos(a) * (r - 20)], fill=SILVER, width=8)
+    f = font(150)
+    tw = d.textlength(text, font=f)
+    d.text((CX - tw / 2, CY - 100), text, font=f, fill=SILVER)
+
+
+def icon_waves(d: ImageDraw.ImageDraw, **_):
+    for i in range(23):
+        x = CX - 440 + i * 40
+        h = int(80 + 230 * abs(math.sin(i * 0.55)) * (1 - abs(i - 11) / 14))
+        d.rounded_rectangle([x, CY - h, x + 22, CY + h], radius=11, fill=BLUE if i % 3 else VIOLET)
+
+
+def icon_glasses(d: ImageDraw.ImageDraw, **_):
+    y = CY
+    for sx in (-1, 1):
+        cx = CX + sx * 220
+        d.rounded_rectangle([cx - 190, y - 140, cx + 190, y + 140], radius=110, fill=(30, 52, 120), outline=SILVER, width=18)
+    d.arc([CX - 70, y - 70, CX + 70, y + 30], 200, 340, fill=SILVER, width=18)
+    d.line([CX - 410, y - 90, CX - 500, y - 120], fill=SILVER, width=18)
+    d.line([CX + 410, y - 90, CX + 500, y - 120], fill=SILVER, width=18)
+    d.ellipse([CX + 385, y - 120, CX + 425, y - 80], fill=BLUE)  # camera dot
+
+
+def icon_translate(d: ImageDraw.ImageDraw, **_):
+    f = font(170)
+    d.rounded_rectangle([CX - 420, CY - 260, CX - 40, CY + 40], radius=40, fill=(30, 52, 120), outline=SILVER, width=10)
+    d.rounded_rectangle([CX + 40, CY - 40, CX + 420, CY + 260], radius=40, fill=(30, 52, 120), outline=BLUE, width=10)
+    d.text((CX - 330, CY - 220), "Aa", font=f, fill=SILVER)
+    d.text((CX + 120, CY - 5), "Яя", font=f, fill=BLUE)
+
+
+def icon_pin(d: ImageDraw.ImageDraw, **_):
+    d.ellipse([CX - 200, CY - 330, CX + 200, CY + 70], fill=(30, 52, 120), outline=SILVER, width=14)
+    d.polygon([(CX - 170, CY - 40), (CX + 170, CY - 40), (CX, CY + 300)], fill=SILVER)
+    d.ellipse([CX - 80, CY - 210, CX + 80, CY - 50], fill=BLUE)
+    d.line([CX - 380, CY + 330, CX + 380, CY + 330], fill=BLUE, width=8)
+
+
+def icon_chip(d: ImageDraw.ImageDraw, text: str = "AI", **_):
+    s = 260
+    d.rounded_rectangle([CX - s, CY - s, CX + s, CY + s], radius=50, fill=(30, 52, 120), outline=SILVER, width=12)
+    for k in range(5):
+        o = -200 + k * 100
+        for (a, b, c, e) in [(CX + o, CY - s, CX + o, CY - s - 80), (CX + o, CY + s, CX + o, CY + s + 80),
+                             (CX - s, CY + o, CX - s - 80, CY + o), (CX + s, CY + o, CX + s + 80, CY + o)]:
+            d.line([a, b, c, e], fill=SILVER, width=14)
+    f = font(220)
+    tw = d.textlength(text, font=f)
+    d.text((CX - tw / 2, CY - 150), text, font=f, fill=BLUE)
+
+
+def icon_eye(d: ImageDraw.ImageDraw, **_):
+    d.ellipse([CX - 420, CY - 220, CX + 420, CY + 220], outline=SILVER, width=16)
+    d.ellipse([CX - 170, CY - 170, CX + 170, CY + 170], fill=(30, 52, 120), outline=BLUE, width=16)
+    d.ellipse([CX - 70, CY - 70, CX + 70, CY + 70], fill=SILVER)
+
+
+def icon_text(d: ImageDraw.ImageDraw, text: str = "", size: int = 200, **_):
+    f = font(size)
+    lines = text.split("\n")
+    for i, ln in enumerate(lines):
+        tw = d.textlength(ln, font=f)
+        d.text((CX - tw / 2, CY - size * len(lines) / 2 + i * size * 1.05), ln, font=f,
+               fill=BLUE if i == len(lines) - 1 else SILVER)
+
+
+def icon_battery(d: ImageDraw.ImageDraw, text: str = "до 9 ч", note: str = "", **_):
+    x0, y0, x1, y1 = CX - 300, CY - 150, CX + 260, CY + 150
+    d.rounded_rectangle([x0, y0, x1, y1], radius=40, outline=SILVER, width=16)
+    d.rounded_rectangle([x1 + 10, CY - 60, x1 + 50, CY + 60], radius=12, fill=SILVER)
+    for k in range(4):
+        d.rounded_rectangle([x0 + 30 + k * 130, y0 + 30, x0 + 140 + k * 130, y1 - 30], radius=16, fill=BLUE)
+    f = font(120)
+    tw = d.textlength(text, font=f)
+    d.text((CX - tw / 2, y1 + 50), text, font=f, fill=SILVER)
+    if note:
+        fn = font(46, bold=False)
+        d.text((CX - d.textlength(note, font=fn) / 2, y1 + 190), note, font=fn, fill=(160, 170, 190))
+
+
+def icon_globe(d: ImageDraw.ImageDraw, dots=((-180, -60), (210, -40)), **_):
+    r = 320
+    d.ellipse([CX - r, CY - r, CX + r, CY + r], fill=(20, 30, 70), outline=SILVER, width=12)
+    for k in (-2, -1, 1, 2):
+        w = int(r * abs(k) / 2.6)
+        d.ellipse([CX - w, CY - r, CX + w, CY + r], outline=(*SILVER, 140), width=5)
+        y = CY + k * r // 3
+        hw = int(math.sqrt(max(0, r * r - (y - CY) ** 2)))
+        d.line([CX - hw, y, CX + hw, y], fill=(*SILVER, 140), width=5)
+    d.line([CX, CY - r, CX, CY + r], fill=(*SILVER, 140), width=5)
+    d.line([CX - r, CY, CX + r, CY], fill=(*SILVER, 140), width=5)
+    for dx, dy in dots:
+        d.ellipse([CX + dx - 34, CY + dy - 34, CX + dx + 34, CY + dy + 34], fill=BLUE, outline=SILVER, width=6)
+
+
+def icon_faces(d: ImageDraw.ImageDraw, **_):
+    for k, (dx, dy) in enumerate([(-300, 40), (0, -40), (300, 40)]):
+        x, y = CX + dx, CY + dy
+        d.ellipse([x - 110, y - 260, x + 110, y - 40], fill=(70, 90, 150))  # blurred head
+        d.rounded_rectangle([x - 170, y - 10, x + 170, y + 300], radius=150, fill=(45, 60, 120))
+    for dx, dy in [(-300, 40), (0, -40), (300, 40)]:
+        x, y = CX + dx, CY + dy
+        for r in (95, 70, 45):
+            d.ellipse([x - r, y - 150 - r, x + r, y - 150 + r], outline=(*BLUE, 120), width=6)
+
+
+def icon_plans(d: ImageDraw.ImageDraw, items=("Plus", "Pro", "Business", "Edu", "Enterprise"), muted: str = "Free — не упомянут", **_):
+    f = font(84)
+    y = CY - 330
+    for it in items:
+        d.rounded_rectangle([CX - 330, y, CX + 330, y + 104], radius=26, fill=(30, 52, 120), outline=BLUE, width=5)
+        d.text((CX - d.textlength(it, font=f) / 2, y + 6), it, font=f, fill=SILVER)
+        y += 124
+    if muted:
+        fm = font(64, bold=False)
+        d.text((CX - d.textlength(muted, font=fm) / 2, y + 20), muted, font=fm, fill=(120, 130, 150))
+
+
+ICONS = {n[5:]: f for n, f in globals().items() if n.startswith("icon_")}
+
+
+# ---------------------------------------------------------------- text helpers
+def wrap(text: str, f, max_w: int, d: ImageDraw.ImageDraw) -> list[str]:
+    out, cur = [], ""
+    for w in text.split():
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=f) <= max_w or not cur:
+            cur = t
+        else:
+            out.append(cur)
+            cur = w
+    if cur:
+        out.append(cur)
+    return out
+
+
+def draw_label(img: Image.Image, text: str, alpha: float):
+    if not text or alpha <= 0:
+        return
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    f = font(78)
+    lines = wrap(text, f, 900, d)
+    if len(lines) > 2:
+        f = font(62)
+        lines = wrap(text, f, 940, d)
+    y = 300
+    for ln in lines:
+        tw = d.textlength(ln, font=f)
+        d.text(((W - tw) / 2, y), ln, font=f, fill=(*SILVER, int(255 * alpha)),
+               stroke_width=6, stroke_fill=(*MIDNIGHT, int(230 * alpha)))
+        y += 92
+    img.alpha_composite(layer)
+
+
+def chunk_words(words: list[dict], max_words: int = 4, max_chars: int = 22) -> list[list[int]]:
+    chunks, cur = [], []
+    for i, w in enumerate(words):
+        cur.append(i)
+        text = " ".join(words[j]["w"] for j in cur)
+        end_punct = re.search(r"[.,!?:;—…]$", w["w"])
+        if len(cur) >= max_words or len(text) >= max_chars or end_punct:
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: int):
+    d = ImageDraw.Draw(img)
+    f = caption_font(84)
+    toks = [words[i]["w"] for i in idxs]
+    lines, cur = [], []
+    for i, t in zip(idxs, toks):
+        trial = " ".join(words[j]["w"] for j in cur + [i])
+        if cur and d.textlength(trial, font=f) > 960:
+            lines.append(cur)
+            cur = []
+        cur.append(i)
+    lines.append(cur)
+    y = 1330 if len(lines) == 1 else 1290
+    for ln in lines:
+        full = " ".join(words[i]["w"] for i in ln)
+        x = (W - d.textlength(full, font=f)) / 2
+        for i in ln:
+            t = words[i]["w"].replace("--", "—").replace("<<", "«").replace(">>", "»")
+            col = BLUE if i == active else (255, 255, 255)
+            d.text((x, y), t, font=f, fill=col, stroke_width=8, stroke_fill=(0, 0, 0))
+            x += d.textlength(t + " ", font=f)
+        y += 104
+
+
+def draw_brand(img: Image.Image):
+    d = ImageDraw.Draw(img)
+    f = font(34)
+    t = "NEUROTECH RU"
+    d.text(((W - d.textlength(t, font=f)) / 2, 236), t, font=f, fill=(*BLUE, 200))
+
+
+# ---------------------------------------------------------------- scenes
+def norm(s: str) -> str:
+    return re.sub(r"[^\wё]+", "", s.lower().replace("ё", "е"))
+
+
+def scene_starts(scenes: list[dict], words: list[dict]) -> list[float]:
+    idx = [i for i, w in enumerate(words) if norm(w["w"])]  # skip pure punctuation like "—"
+    toks = [norm(words[i]["w"]) for i in idx]
+    starts, pos = [], 0
+    for sc in scenes:
+        target = [t for t in (norm(x) for x in sc["start"].split()) if t][:4]
+        found = None
+        for j in range(pos, len(toks) - len(target) + 1):
+            if toks[j:j + len(target)] == target:
+                found = j
+                break
+        if found is None:
+            sys.exit(f"scene start not found in narration: {sc['start']!r}")
+        starts.append(0.0 if not starts else words[idx[found]]["start"])
+        pos = found + 1
+    return starts
+
+
+def scene_image(sc: dict, seed: int) -> Image.Image:
+    base = background(seed).convert("RGBA")
+    icon = ICONS[sc["icon"]]
+    base.alpha_composite(glow_layer(lambda d: icon(d, **sc.get("icon_opts", {}))))
+    draw_brand(base)
+    return base
+
+
+def render_cover(spec: dict, out: Path, size=(W, H)):
+    img = scene_image({"icon": spec["icon"], "icon_opts": spec.get("icon_opts", {})}, 7)
+    d = ImageDraw.Draw(img)
+    fs = 150
+    while fs > 60 and max(d.textlength(ln.replace("|", ""), font=font(fs)) for ln in spec["lines"]) > W - 120:
+        fs -= 6
+    f = font(fs)
+    y = 1180
+    for ln in spec["lines"]:
+        parts = ln.split("|")  # "word|accent" marks the accent part after |
+        text = "".join(parts)
+        x = (W - d.textlength(text, font=f)) / 2
+        for k, p in enumerate(parts):
+            d.text((x, y), p, font=f, fill=BLUE if k == 1 else SILVER, stroke_width=10, stroke_fill=MIDNIGHT)
+            x += d.textlength(p, font=f)
+        y += int(fs * 1.15)
+    img.convert("RGB").resize(size).save(out)
+
+
+# ---------------------------------------------------------------- main render
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("episode_id")
+    ap.add_argument("--preview", action="store_true", help="save a few PNG frames only")
+    args = ap.parse_args()
+
+    ep = EPISODES / args.episode_id
+    spec = json.loads((ep / "scenes.json").read_text(encoding="utf-8"))
+    wj = json.loads((ep / "words.json").read_text(encoding="utf-8"))
+    words = wj["words"]
+    audio = AUDIO / f"{args.episode_id}.mp3"
+    outdir = VIDEOS / args.episode_id
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    scenes = spec["scenes"]
+    starts = scene_starts(scenes, words)
+    total = words[-1]["end"] + 0.6
+    ends = starts[1:] + [total]
+    print(f"duration {total:.1f}s, {len(scenes)} scenes")
+    imgs = [scene_image(sc, i) for i, sc in enumerate(scenes)]
+    chunks = chunk_words(words)
+
+    if "cover" in spec:
+        render_cover(spec["cover"], outdir / "cover.png")
+
+    nframes = int(math.ceil(total * FPS))
+    ff = ffbin("ffmpeg")
+    if not args.preview:
+        tmp = outdir / "video_noaudio.mp4"
+        proc = subprocess.Popen([ff, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                                 "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264",
+                                 "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", str(tmp)],
+                                stdin=subprocess.PIPE)
+    preview_at = {int(s * FPS) + 20 for s in starts}
+    fade = 8
+    for n in range(nframes):
+        if args.preview and n not in preview_at:
+            continue
+        t = n / FPS
+        k = max(i for i, s in enumerate(starts) if s <= t)
+        local = (t - starts[k]) / max(0.1, ends[k] - starts[k])
+        z = 1.0 + 0.06 * local  # slow push-in
+        cw, ch = int(W / z), int(H / z)
+        fr = imgs[k].crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H), Image.BILINEAR)
+        since = (t - starts[k]) * FPS
+        if k > 0 and since < fade:  # crossfade from previous scene
+            prev = imgs[k - 1].resize((W, H))
+            fr = Image.blend(prev, fr, since / fade)
+        draw_label(fr, scenes[k].get("label", ""), min(1.0, since / 10))
+        active = next((i for i, w in enumerate(words) if w["start"] <= t < w["end"] + 0.12), None)
+        if active is None:
+            past = [i for i, w in enumerate(words) if w["end"] <= t]
+            active = past[-1] if past and t - words[past[-1]]["end"] < 0.35 else None
+        if active is not None:
+            ch_idx = next(c for c in chunks if active in c)
+            draw_caption(fr, words, ch_idx, active)
+        rgb = fr.convert("RGB")
+        if args.preview:
+            if n in preview_at:
+                rgb.save(outdir / f"frame_{n:04d}.png")
+        else:
+            proc.stdin.write(rgb.tobytes())
+        if n % 150 == 0:
+            print(f"  frame {n}/{nframes}", flush=True)
+    if args.preview:
+        print("preview frames saved to", outdir)
+        return
+    proc.stdin.close()
+    proc.wait()
+
+    # loudness: two-pass loudnorm to -14 LUFS / -1.5 dBTP
+    meas = subprocess.run([ff, "-hide_banner", "-i", str(audio), "-af",
+                           "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    m = json.loads(meas[meas.rfind("{"):meas.rfind("}") + 1])
+    ln = (f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+          f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+    final = outdir / "final.mp4"
+    subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(tmp), "-i", str(audio),
+                    "-af", f"{ln},apad=pad_dur=0.6,aresample=48000", "-c:v", "copy", "-c:a", "aac",
+                    "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(final)],
+                   check=True)
+    tmp.unlink(missing_ok=True)
+    print("rendered", final)
+
+
+if __name__ == "__main__":
+    main()

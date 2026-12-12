@@ -1,0 +1,17 @@
+{
+  "scenes": [
+    {"start": "Очки Google которые", "label": "ИИ видит то же, что вы", "icon": "eye"},
+    {"start": "Оправы от Warby", "label": "Warby Parker · Gentle Monster", "icon": "glasses"},
+    {"start": "Экрана нет это", "label": "Без экрана: камера, микрофоны, динамики", "icon": "glasses"},
+    {"start": "Скажите Hey Gemini", "label": "«Hey, Gemini» — что передо мной?", "icon": "chat"},
+    {"start": "Ещё перевод речи", "label": "Перевод: 70+ языков", "icon": "translate"},
+    {"start": "Плюс маршруты из", "label": "Маршруты Google Maps", "icon": "pin"},
+    {"start": "Google заявляет лица", "label": "По словам Google: лица скрываются", "icon": "faces"},
+    {"start": "А при съёмке", "label": "По словам Google: индикатор при съёмке", "icon": "eye"},
+    {"start": "Батарея до 9", "label": "До 9 часов", "icon": "battery", "icon_opts": {"text": "до 9 ч", "note": "зависит от использования"}},
+    {"start": "Цена в США", "label": "Цена в США", "icon": "text", "icon_opts": {"text": "от\n$395", "size": 230}},
+    {"start": "Но функции Gemini", "label": "Gemini в очках: США и Корея", "icon": "globe"},
+    {"start": "Так что пока", "label": "Мнение редакции", "icon": "question"}
+  ],
+  "cover": {"icon": "glasses", "lines": ["ОЧКИ, КОТОРЫЕ", "|ВИДЯТ"]}
+}

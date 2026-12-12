@@ -1,0 +1,15 @@
+{
+  "scenes": [
+    {"start": "Новая модель OpenAI", "label": "Часами — до суток на задачу", "icon": "clock24", "icon_opts": {"text": "24:00"}},
+    {"start": "Это GPT-6.3 Astra", "label": "GPT-6.3 Astra · 11 декабря", "icon": "text", "icon_opts": {"text": "GPT-6.3\nAstra", "size": 190}},
+    {"start": "Всё дело в режиме", "label": "Режим Persistent", "icon": "update"},
+    {"start": "Здесь модель пробует", "label": "Пробует · проверяет · учитывает опыт", "icon": "chip", "icon_opts": {"text": "AI"}},
+    {"start": "Этот режим есть", "label": "Codex и API", "icon": "text", "icon_opts": {"text": "Codex\nAPI", "size": 200}},
+    {"start": "Ещё модель слышит", "label": "Звук — напрямую, с интонацией", "icon": "waves"},
+    {"start": "Видео тоже понимает", "label": "Видео — вместе со звуком", "icon": "eye"},
+    {"start": "В ChatGPT тарифы", "label": "Free в списке нет", "icon": "plans"},
+    {"start": "В России ChatGPT", "label": "В России официально недоступен", "icon": "globe", "icon_opts": {"dots": []}},
+    {"start": "На наш взгляд", "label": "Мнение редакции", "icon": "chat"}
+  ],
+  "cover": {"icon": "clock24", "icon_opts": {"text": "24:00"}, "lines": ["РАБОТАЕТ", "|ДО СУТОК"]}
+}
