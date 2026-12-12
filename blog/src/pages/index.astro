@@ -14,6 +14,7 @@ import { useTranslations } from "@/i18n";
 import config from "@/config";
 
 const { socials, posts: postsConfig } = config;
+const youtube = socials.find(({ name }) => name === "youtube");
 
 const locale = Astro.currentLocale ?? config.site.lang;
 const t = useTranslations(locale);
@@ -58,6 +59,18 @@ const homePath = getRelativeLocaleUrl(locale, "");
         как всё это работает, со ссылками на первоисточники.
       </p>
       <p class="text-accent mt-2 font-semibold">Будущее уже здесь.</p>
+      {
+        youtube && (
+          <a
+            href={youtube.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="bg-accent text-accent-foreground mt-4 inline-block rounded-md px-4 py-2 font-semibold hover:opacity-90"
+          >
+            ▶ Смотреть на YouTube
+          </a>
+        )
+      }
       {
         socials.length > 0 && (
           <div class="mt-4 flex max-sm:flex-col sm:items-center">

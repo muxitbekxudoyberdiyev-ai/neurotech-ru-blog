@@ -28,8 +28,13 @@ export default defineAstroPaperConfig({
     search: "pagefind",
     toc: true,
   },
-  // TODO: add YouTube and Telegram once the channel handles are confirmed.
+  // TODO: add Telegram once the channel exists.
   socials: [
+    {
+      name: "youtube",
+      url: "https://www.youtube.com/@%D0%98%D0%98%D0%BA%D0%BE%D0%BD%D1%82%D0%B5%D0%BD%D1%82_23",
+      linkTitle: "NeuroTech RU на YouTube",
+    },
     {
       name: "github",
       url: "https://github.com/muxitbekxudoyberdiyev-ai/neurotech-ru-blog",
