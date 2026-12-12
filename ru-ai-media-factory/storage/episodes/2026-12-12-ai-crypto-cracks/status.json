@@ -1,10 +1,10 @@
 {
   "id": "2026-12-12-ai-crypto-cracks",
   "format": "short",
-  "stage": "brief",
-  "factcheck": null,
+  "stage": "package",
+  "factcheck": "PASS",
   "qc": null,
   "youtube_video_id": null,
-  "blog_slug": null,
-  "updated": "2026-12-12T23:30:00+03:00"
+  "blog_slug": "ai-crypto-cracks",
+  "updated": "2026-12-13T01:00:00+03:00"
 }
