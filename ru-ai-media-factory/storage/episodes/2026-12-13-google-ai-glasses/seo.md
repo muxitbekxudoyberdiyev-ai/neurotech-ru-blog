@@ -21,17 +21,18 @@ https://muxitbekxudoyberdiyev-ai.github.io/neurotech-ru-blog/posts/google-ai-gla
 - Google, страница продукта: https://glasses.google/
 - Google, Intelligent eyewear is coming this fall (19.05.2026): https://blog.google/products-and-platforms/platforms/android/android-xr-io-2026
 - Google, See our intelligent eyewear lineup (12.11.2026): https://blog.google/innovation-and-ai/technology/xr-ar/google-intelligent-eyewear-collections-pre-order/
+- 9to5Google, Android XR audio glasses (19.05.2026): https://9to5google.com/2026/05/19/android-xr-audio-glasses/
 
-В ролике использованы синтезированный голос и/или изображения, созданные ИИ.
+Озвучка — синтезированный голос ElevenLabs (elevenlabs.io). Графика — собственная, NeuroTech RU.
 
-#умныеочки #Google #Gemini #shorts
+#умныеочки #Gemini #shorts
 ```
 
 ## Теги
 умные очки Google, очки Google Gemini, ИИ очки Google, Google intelligent eyewear, умные очки с ИИ, умные очки с Gemini, аудио очки, очки без экрана, Gemini, Джемини, Warby Parker, Gentle Monster, перевод речи, Google Maps, умные очки, smart glasses, AI glasses, Google, нейросети, искусственный интеллект
 
 ## Хештеги
-#умныеочки #Google #Gemini #shorts
+#умныеочки #Gemini #shorts
 
 ## Плейлист
 Shorts
@@ -42,3 +43,10 @@ Shorts
 ## Ключевые запросы
 - главный: умные очки Google
 - дополнительные: очки Google Gemini, умные очки с ИИ, ИИ очки Google, Google очки цена, очки Warby Parker Google, аудио очки без экрана
+
+## Параметры загрузки
+- Категория: Наука и техника (categoryId 28)
+- Язык видео и метаданных: русский (ru)
+- Доступ при загрузке: ограниченный (private)
+- Раскрытие: «Изменённый или синтетический контент» — да (синтезированный голос)
+- Аудитория: не для детей

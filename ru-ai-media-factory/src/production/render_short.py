@@ -364,6 +364,9 @@ def draw_label(img: Image.Image, text: str, alpha: float):
 def chunk_words(words: list[dict], max_words: int = 4, max_chars: int = 22) -> list[list[int]]:
     chunks, cur = [], []
     for i, w in enumerate(words):
+        if not re.sub(r"[\W_]+", "", w["w"]) and chunks and not cur:
+            chunks[-1].append(i)  # lone dash/quote joins the previous chunk
+            continue
         cur.append(i)
         text = " ".join(words[j]["w"] for j in cur)
         end_punct = re.search(r"[.,!?:;—…]$", w["w"])
@@ -382,11 +385,20 @@ def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: i
     lines, cur = [], []
     for i, t in zip(idxs, toks):
         trial = " ".join(words[j]["w"] for j in cur + [i])
-        if cur and d.textlength(trial, font=f) > 960:
+        is_punct = not re.sub(r"[\W_]+", "", t)  # never start a line with a lone dash/quote
+        if cur and not is_punct and d.textlength(trial, font=f) > 960:
             lines.append(cur)
             cur = []
         cur.append(i)
     lines.append(cur)
+    # shrink the font if a line (e.g. word + trailing dash) gets too close to the frame edge
+    fs = 84
+    while fs > 64 and max(d.textlength(" ".join(words[i]["w"] for i in ln), font=f) for ln in lines) > 960:
+        fs -= 4
+        f = caption_font(fs)
+    # a dash/quote is never highlighted on its own: keep the highlight on the previous word
+    if active in idxs and not re.sub(r"[\W_]+", "", words[active]["w"]) and idxs.index(active) > 0:
+        active = idxs[idxs.index(active) - 1]
     y = 1330 if len(lines) == 1 else 1290
     for ln in lines:
         full = " ".join(words[i]["w"] for i in ln)
@@ -461,19 +473,21 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("episode_id")
     ap.add_argument("--preview", action="store_true", help="save a few PNG frames only")
+    ap.add_argument("--tempo", type=float, default=1.0, help="audio speed-up (atempo); word timings are scaled")
+    ap.add_argument("--tail", type=float, default=0.6, help="seconds of silence after the last word")
     args = ap.parse_args()
 
     ep = EPISODES / args.episode_id
     spec = json.loads((ep / "scenes.json").read_text(encoding="utf-8"))
     wj = json.loads((ep / "words.json").read_text(encoding="utf-8"))
-    words = wj["words"]
+    words = [dict(w, start=w["start"] / args.tempo, end=w["end"] / args.tempo) for w in wj["words"]]
     audio = AUDIO / f"{args.episode_id}.mp3"
     outdir = VIDEOS / args.episode_id
     outdir.mkdir(parents=True, exist_ok=True)
 
     scenes = spec["scenes"]
     starts = scene_starts(scenes, words)
-    total = words[-1]["end"] + 0.6
+    total = words[-1]["end"] + args.tail
     ends = starts[1:] + [total]
     print(f"duration {total:.1f}s, {len(scenes)} scenes")
     imgs = [scene_image(sc, i) for i, sc in enumerate(scenes)]
@@ -528,15 +542,16 @@ def main() -> None:
     proc.wait()
 
     # loudness: two-pass loudnorm to -14 LUFS / -1.5 dBTP
+    pre = f"atempo={args.tempo}," if args.tempo != 1.0 else ""
     meas = subprocess.run([ff, "-hide_banner", "-i", str(audio), "-af",
-                           "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
+                           pre + "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
     m = json.loads(meas[meas.rfind("{"):meas.rfind("}") + 1])
     ln = (f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     final = outdir / "final.mp4"
     subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(tmp), "-i", str(audio),
-                    "-af", f"{ln},apad=pad_dur=0.6,aresample=48000", "-c:v", "copy", "-c:a", "aac",
+                    "-af", f"{pre}{ln},apad=pad_dur={args.tail},aresample=48000", "-c:v", "copy", "-c:a", "aac",
                     "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(final)],
                    check=True)
     tmp.unlink(missing_ok=True)
