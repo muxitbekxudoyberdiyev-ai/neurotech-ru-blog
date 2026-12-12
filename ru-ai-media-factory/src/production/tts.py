@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EPISODES = ROOT / "storage" / "episodes"
 AUDIO = ROOT / "storage" / "audio"
-DEFAULT_VOICE = "onwK4e9ZLuTAKqWW03F9"  # Daniel (built-in, usable on the free tier)
+DEFAULT_VOICE = "hU3rD0Yk7DoiYULTX1pD"  # Dmitry (native Russian, library voice; needs a paid plan) — see brand/VOICE.md
 DEFAULT_MODEL = "eleven_multilingual_v2"
 
 
@@ -90,7 +90,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("episode_id")
     ap.add_argument("--voice")
-    ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--speed", type=float, default=1.1)
     args = ap.parse_args()
 
     env = load_env()

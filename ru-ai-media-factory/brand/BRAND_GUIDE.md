@@ -17,6 +17,7 @@ ideas in plain Russian. Distinguish confirmed facts from predictions/opinions.
 - Electric Blue: #3B82F6
 - Violet: #8B5CF6
 - Silver: #E5E7EB
+- Дополнительные акценты сцен в видео (решение владельца 2026-12-13: «можно разные цвета»): Cyan ~#22D3EE, Purple ~#A855F7, Emerald ~#10B981 — получаются поворотом оттенка Electric Blue (`HUE_CYCLE` в render_short.py). Логотип, бренд-надпись и подсветка субтитров остаются Electric Blue.
 - Visual motifs: neural networks, circuits, subtle holographic light.
 - Avoid clutter, fake UI, fake badges, fabricated metrics, and sensational claims.
 

@@ -387,19 +387,22 @@ def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: i
                  since_word: float = 99, since_chunk: float = 99):
     d = ImageDraw.Draw(img)
     f = caption_font(84)
-    toks = [words[i]["w"] for i in idxs]
+    # measure exactly what is drawn ("--" in words.json is drawn as the wider "—")
+    disp = {i: words[i]["w"].replace("--", "—").replace("<<", "«").replace(">>", "»") for i in idxs}
+    toks = [disp[i] for i in idxs]
+    max_w = 940  # >= 60 px side margins incl. the 8 px stroke (Shorts UI safe zone)
     lines, cur = [], []
     for i, t in zip(idxs, toks):
-        trial = " ".join(words[j]["w"] for j in cur + [i])
+        trial = " ".join(disp[j] for j in cur + [i])
         is_punct = not re.sub(r"[\W_]+", "", t)  # never start a line with a lone dash/quote
-        if cur and not is_punct and d.textlength(trial, font=f) > 960:
+        if cur and not is_punct and d.textlength(trial, font=f) > max_w:
             lines.append(cur)
             cur = []
         cur.append(i)
     lines.append(cur)
     # shrink the font if a line (e.g. word + trailing dash) gets too close to the frame edge
     fs = 84
-    while fs > 64 and max(d.textlength(" ".join(words[i]["w"] for i in ln), font=f) for ln in lines) > 960:
+    while fs > 64 and max(d.textlength(" ".join(disp[i] for i in ln), font=f) for ln in lines) > max_w:
         fs -= 4
         f = caption_font(fs)
     # a dash/quote is never highlighted on its own: keep the highlight on the previous word
@@ -407,22 +410,17 @@ def draw_caption(img: Image.Image, words: list[dict], idxs: list[int], active: i
         active = idxs[idxs.index(active) - 1]
     # kinetic captions: a new chunk slides up 24 px over 5 frames, the active word pops
     y = (1330 if len(lines) == 1 else 1290) + 24 * (1 - ease_out_cubic(since_chunk / 5))
-    pop = 1 + 0.08 * math.sin(math.pi * since_word / 6) if 0 <= since_word < 6 else 1.0
+    # the active word "hops" up 12 px and back over 6 frames (no scaling: scaling overlapped neighbours)
+    hop = 12 * math.sin(math.pi * since_word / 6) if 0 <= since_word < 6 else 0.0
     for ln in lines:
-        full = " ".join(words[i]["w"] for i in ln)
+        full = " ".join(disp[i] for i in ln)
         x = (W - d.textlength(full, font=f)) / 2
         for i in ln:
-            t = words[i]["w"].replace("--", "—").replace("<<", "«").replace(">>", "»")
-            tw = d.textlength(t, font=f)
-            if i == active and pop > 1 and len(re.sub(r"[\W_]+", "", t)) >= 4:
-                fb = caption_font(int(fs * pop))
-                tw2 = d.textlength(t, font=fb)
-                d.text((x + tw / 2 - tw2 / 2, y - fs * (pop - 1) * 0.6), t, font=fb, fill=BLUE,
-                       stroke_width=8, stroke_fill=(0, 0, 0))
-            else:
-                col = BLUE if i == active else (255, 255, 255)
-                d.text((x, y), t, font=f, fill=col, stroke_width=8, stroke_fill=(0, 0, 0))
-            x += d.textlength(t + " ", font=f)  # advance by the base font so the line never jumps
+            t = disp[i]
+            is_act = i == active
+            d.text((x, y - (hop if is_act else 0)), t, font=f, fill=BLUE if is_act else (255, 255, 255),
+                   stroke_width=8, stroke_fill=(0, 0, 0))
+            x += d.textlength(t + " ", font=f)
         y += 104
 
 
@@ -551,9 +549,28 @@ def scene_layers(sc: dict, seed: int) -> dict:
              if math.dist(a, b) < 260 and (max(a[1], b[1]) < 430 or min(a[1], b[1]) > 1420)]
     rnd.shuffle(edges)
     pulses = [(a, b, rnd.random(), 0.45 + rnd.random() * 0.35) for a, b in edges[:9]]
-    return {"bg": big, "sprite": layer.crop(bbox),
+    # per-scene accent colour: rotate the hue of the blue elements (whites/silver stay neutral)
+    shift = sc.get("hue", HUE_CYCLE[seed % len(HUE_CYCLE)])
+    sprite = hue_shift(layer.crop(bbox), shift)
+    return {"bg": hue_shift(big, shift), "sprite": sprite,
+            "accent": hue_shift(Image.new("RGBA", (1, 1), (*BLUE, 255)), shift).getpixel((0, 0))[:3],
             "center": ((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2),
             "label": label_sprite(sc.get("label", "")), "pulses": pulses}
+
+
+# hue offsets in PIL units (255 = 360°): blue, violet, cyan, purple, emerald
+HUE_CYCLE = [0, 28, -22, 45, -40]
+
+
+def hue_shift(img: Image.Image, shift: int) -> Image.Image:
+    if not shift:
+        return img
+    alpha = img.getchannel("A")
+    h, s, v = img.convert("RGB").convert("HSV").split()
+    h = h.point(lambda x: (x + shift) % 256)
+    out = Image.merge("HSV", (h, s, v)).convert("RGB").convert("RGBA")
+    out.putalpha(alpha)
+    return out
 
 
 def compose(S: dict, t: float, since: float, local: float, icon: bool = True, first: bool = False) -> Image.Image:
@@ -571,7 +588,7 @@ def compose(S: dict, t: float, since: float, local: float, icon: bool = True, fi
         y = (a[1] + (b[1] - a[1]) * ph) * BG_SCALE - by
         k = math.sin(math.pi * ph)
         for r, s in ((14, 0.30), (7, 1.0)):  # soft halo + bright core, blended against the dark bg
-            c = tuple(int(MIDNIGHT[i] + (BLUE[i] - MIDNIGHT[i]) * k * s) for i in range(3))
+            c = tuple(int(MIDNIGHT[i] + (S["accent"][i] - MIDNIGHT[i]) * k * s) for i in range(3))
             d.ellipse([x - r, y - r, x + r, y + r], fill=(*c, 255))
     if not icon:
         return fr
@@ -580,7 +597,7 @@ def compose(S: dict, t: float, since: float, local: float, icon: bool = True, fi
     sp = S["sprite"]
     s = min(s, (W - 70) / sp.width)  # wide icons never touch the frame edges
     sp = sp.resize((max(1, int(sp.width * s)), max(1, int(sp.height * s))), Image.BILINEAR)
-    if since < 8:
+    if since < 8 and not first:  # the very first frame already shows the icon (Shorts thumbnail/hook)
         sp = with_alpha(sp, since / 8)
     cx = S["center"][0] + dx * 1.2
     cy = S["center"][1] + dy * 1.2 + 9 * math.sin(2 * math.pi * t / 3.2)
@@ -680,7 +697,7 @@ def main() -> None:
         active = next((i for i, w in enumerate(words) if w["start"] <= t < w["end"] + 0.12), None)
         if active is None:
             past = [i for i, w in enumerate(words) if w["end"] <= t]
-            active = past[-1] if past and t - words[past[-1]]["end"] < 0.35 else None
+            active = past[-1] if past and (t - words[past[-1]]["end"] < 0.35 or past[-1] == len(words) - 1) else None  # hold the last phrase to the end
         if active is not None:
             ch_idx = next(c for c in chunks if active in c)
             draw_caption(fr, words, ch_idx, active,
