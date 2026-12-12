@@ -1,0 +1,27 @@
+channel:
+  name: "RU AI Media Factory"
+  language: "ru"
+  niche: ["искусственный интеллект", "технологии", "AI-инструменты"]
+  formats:
+    shorts: {enabled: true, target_duration_seconds: 45, aspect_ratio: "9:16"}
+    long_form: {enabled: true, target_duration_minutes: [6, 12], aspect_ratio: "16:9"}
+research:
+  lookback_days: 7
+  min_sources_per_topic: 2
+  prioritize_primary_sources: true
+  trend_score_weights:
+    recency: 0.25
+    view_velocity: 0.30
+    relevance: 0.25
+    source_quality: 0.20
+production:
+  language: "Russian"
+  require_original_commentary: true
+  require_fact_check: true
+  require_asset_licenses: true
+publishing:
+  mode: "dry_run"
+  default_privacy: "private"
+  max_daily_uploads: 2
+  require_quality_pass: true
+  require_editorial_policy_pass: true
