@@ -12,7 +12,5 @@ secrets/
 *.db
 storage/audio/*
 storage/videos/*
-storage/research/*
-storage/scripts/*
 !storage/**/.gitkeep
 .DS_Store
