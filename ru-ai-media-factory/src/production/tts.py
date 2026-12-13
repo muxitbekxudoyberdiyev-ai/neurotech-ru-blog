@@ -41,7 +41,7 @@ def load_env() -> dict[str, str]:
 
 def narration_text(episode_id: str) -> str:
     script = (EPISODES / episode_id / "script.md").read_text(encoding="utf-8")
-    m = re.search(r"^## Полный текст для озвучки\s*\n(.*?)(?=^## |\Z)", script, re.S | re.M)
+    m = re.search(r"^## Полный текст для озвучки\s*\n(.*?)(?=^#|^\*\*|\Z)", script, re.S | re.M)
     if not m:
         sys.exit("script.md has no '## Полный текст для озвучки' section")
     text = re.sub(r"\[S\d+\]", "", m.group(1))

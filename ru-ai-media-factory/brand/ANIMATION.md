@@ -433,3 +433,133 @@ for shot in shots:                                      # каждый план
    авторинге. Решать после POC.
 
 Ничего из перечисленного не создано и не оплачено. Аккаунты и платежи — только владелец.
+
+---
+
+## 10. Рубрика «Домовой объясняет»: движок `src/animation/` и формат шот-листа
+
+Движок построен на Pillow, без skia и numpy: так решили после POC, чей дизайн робота утвердил
+владелец. Модули: `rig.py` (робот, позы, выражения, жесты), `screen.py` (контент на экране-лице,
+на панели и во весь кадр), `sets.py` (сеты `studio` и `night_apartment`, рендерятся один раз и
+кэшируются в `storage/cache/animation/`), `camera.py`, `captions.py`, `audio.py` (сведение и
+loudnorm), `timeline.py` (разбор шот-листа), `render.py` (CLI).
+
+```
+python -m src.production.tts <id>                                   # озвучка + words.json
+python -m src.animation.render storage/episodes/<id> --preview      # PNG на стыках планов
+python -m src.animation.render storage/episodes/<id> --preview 0,5.2,12 --estimate-words  # до TTS, только черновик
+python -m src.animation.render storage/episodes/<id>                # final.mp4 + render_report.json
+```
+
+Выход: `storage/videos/<id>/final.mp4` (1080×1920, 30 fps, H.264 crf 23, VBV 1200k, AAC 160k
+48 кГц, −14 LUFS, TP −1,5) и `render_report.json` (время рендера, размер, громкость,
+минимальные поля субтитров и панели, предупреждения). Если файл больше 9,5 МБ, рендерер один
+раз перекодирует его с crf +3. Замер на этом ПК: 50 с (1500 кадров) — 2 мин 12 с в 4 процесса,
+8,35 МБ; демо 13,8 с — 44 с, 2,4 МБ.
+
+### Файл `storage/episodes/<id>/shots.json`
+
+```jsonc
+{
+ "id": "<id>",                     // имя папки в storage/videos
+ "tail": 1.4,                      // секунд после последнего слова (или "duration": 50)
+ "audio": {
+  "narration": "storage/audio/<id>.mp3", "words": "words.json",
+  "narration_offset": 0.0,         // сдвиг голоса (например, 0,6 с на взмах руки до первой фразы)
+  "room_tone": "auto",             // "auto" = процедурный «тон комнаты» или путь к файлу
+  "room_gain_db": -30, "music": null, "music_gain_db": -20,   // музыка приглушается под голос (sidechain)
+  "auto_sfx": true,                // blip при смене экрана, tick на счётчиках, pop у панели, whoosh у зума, servo у поз
+  "sfx_library": {"servo": "storage/audio/domovoy-poc/servo.mp3"}   // имя -> файл (лицензия в assets.md)
+ },
+ "robot": {"style": "day", "seed": 7, "start_pose": "present", "start_expr": "happy"},
+ "overlays": {
+  "brand": true,                                               // NEUROTECH RU сверху
+  "badge": "ВЫМЫСЕЛ",                                          // плашка слева сверху (для сериала)
+  "title": {"text": "ДОМОВОЙ ОБЪЯСНЯЕТ", "sub": "…", "until": 2.3},
+  "endcard": {"from_end": 1.9, "lines": ["Ведущий — персонаж, факты — настоящие", "Источники — в описании"],
+              "brand": "NeuroTech RU", "handle": "@neurotech-ru"}
+ },
+ "captions": true,
+ "shots": [ { … план … } ]
+}
+```
+
+**План** длится до начала следующего, последний — до конца ролика.
+
+| Поле | Значения |
+|---|---|
+| `start` | у первого плана 0; дальше число (с) или якорь `"@слово"` |
+| `set` | `studio` (день), `night_apartment` (ночь); по умолчанию сет предыдущего плана |
+| `view` | `set` (студия с роботом) или `fullscreen` (мы «внутри экрана») |
+| `transition` | `cut`; `fade` (0,3 с); `screen_zoom` (камера ныряет в экран-лицо или выныривает из него, содержимое совпадает пиксель в пиксель); `tz` — длина зума (0,5 с, быстрый 0,3) |
+| `camera` | строка-кадр или `{"from", "to", "ease", "push", "punch": [{"at", "amount"}], "shake", "drift"}` |
+| `robot` | список действий (ниже) |
+| `face` | `[{"at", "show": <контент> или "eyes"}]` — экран-лицо |
+| `panel` | `[{"at", "show": <контент>, "side": "right"/"left", "size": [w, h]}]` или `{"at", "hide": true}`; панель сама гаснет в конце своего плана (`"keep_panel": true` оставляет её) |
+| `sfx` | `[{"at", "name", "gain_db"}]` |
+| `captions` | `false` скрывает субтитры в этом плане |
+
+**Время** (`at`, `move_at`, `fade_at`, `raise_at`): число — секунды от начала плана (внутри
+контента — от появления контента). Якорь `"@слово"` — начало слова из `words.json`, первое
+вхождение начиная с начала плана; `"@слово#2"` — второе вхождение, `"@слово+0.2"` — со сдвигом.
+Регистр, пунктуация и ё/е не важны. Если текст озвучки изменился, рендер падает с понятной
+ошибкой «word anchor … not found»: якоря обновить вместе со сценарием.
+
+**Кадры камеры:** `wide` (весь сет), `full` (робот целиком), `medium` (голова и корпус),
+`close` (голова), `screen` (экран во весь кадр), `panel` (робот и панель вместе, поля 60 px);
+либо `{"preset": "medium", "zoom_mul": 1.08, "dx": 0, "dy": 0}` или `{"center": [x, y], "zoom": z}`.
+Если зум больше 1,7, фон плана размыт (глубина резкости). Камера никогда не стоит на месте:
+без `to` добавляется наезд 3% и лёгкий дрейф.
+
+**Действия робота:**
+- `{"at", "do": <действие>, "hold": с}` — поза, выражение и жест сразу; через `hold`
+  возвращается в нейтраль. Действия: `wave`, `point_right`, `point_left`, `point_up`, `present`,
+  `shrug`, `think`, `nod`, `shake`, `hop`, `surprise`, `celebrate`, `sad`.
+- `{"at", "pose": <поза>, "dur": 0.45, "hold"?}` — позы: `neutral`, `point_right`/`left`
+  (вверх-вбок, на панель), `point_side_right`/`left`, `point_up`, `present`, `shrug`, `think`,
+  `wave`, `celebrate`, `surprise`, `sad`, `look_left`/`right`/`camera`.
+- `{"at", "gesture": wave|nod|shake|hop|shrug|wiggle, "dur", "amp"}`.
+- `{"at", "expr": neutral|happy|wide|think|loading|squint|sad|closed|lines|off}`. Смена
+  выражения выглядит как короткое моргание.
+- `{"at", "look": [x, y]}` — взгляд и поворот головы, от −1 до 1.
+- `{"at", "move": dx, "dur"}` — проезд от точки сета. Колёса крутятся, корпус наклоняется по ходу.
+
+Жизнь в паузах добавляется сама: дыхание 0,3 Гц, моргание раз в 2–5 с (по `seed`), саккады,
+запаздывание предплечий, шарф на пружине. Позы идут «на двойках», камера — каждый кадр. Стиль
+`day` — упреждение и перелёт (`e_antic`), `night` — гладко, без перелёта (улика сериала).
+
+**Контент экрана** (на лице, на панели, во весь кадр одинаково):
+
+| `type` | Поля |
+|---|---|
+| `eyes` | `expr` |
+| `number` | `value`, `from` (0), `dur` (1,2), `prefix`, `suffix`, `decimals`, `label`; разделитель разрядов — пробел; в конце счёта «приземление» со вспышкой |
+| `year` | `value`, `span` (20) или `from`, `dur` (0,9), `label` |
+| `text` | `text` (1–3 слова, `\n` — новая строка), `typed` (true), `cps` (16), `stagger` (строки по одной), `label` |
+| `icon` | `name`, `label`, `color`, `params` |
+| `progress` | `value` 0..1, `dur`, `label`, `percent` |
+| `group` | `items: [{"show": <контент>, "x", "y" (−1..1), "scale", "at", "move_to": [x, y], "move_at", "move_dur", "fade_to", "fade_at", "fade_dur"}]`, `label`; внутри группы есть ещё `{"type": "dash", "n": 6}` (пунктир) |
+| `grid` | `icons: [...]`, `cols` (3), `wave` (0,09 с, волна от центра) |
+| `cells` | `n` (7), `dur` (1,2): клетки заполняются по одной |
+| `timer` | `to`, `dur`, `final` (например, `"< 0:20"`) |
+
+У любого контента есть `switch`: длина смены предыдущего контента (по умолчанию 0,15 с;
+0,4 — «морфинг»: старое сжимается и гаснет, новое появляется с перелётом). Контент, который
+стоит на экране с 0,0 с, рисуется уже появившимся: кадр 0 — превью в ленте.
+
+**Пиктограммы** (только обобщённые, одноцветные, без брендов): `play` (круг и треугольник,
+расходящиеся кольца), `triangle`, `camera`, `chat`, `globe`, `network`, `phone`, `heart`,
+`users`, `bulb`, `clock`, `check`, `send` (бумажный самолётик, никогда в цветном круге),
+`photo`, `chart`, `film`, `hook`, `elephant` (`params.raise_at` — хобот поднимается),
+`calendar` (`params.date`, при появлении листок перелистывается). Красно-белую кнопку play и
+цвета логотипов не рисовать. Название компании звучит только в озвучке и субтитрах.
+
+**Встроенные SFX** (процедурные, без вопросов лицензии): `blip`, `tick`, `pop`, `whoosh`,
+`servo`, `heartbeat`, `click`, `shutter`, `ding`, `beep_q`, `boop`, `flip`, `crickets`, `hit`,
+`morph`, `plop`. Другие имена ищутся в `sfx_library`. Если файла нет, рендер пропускает звук и
+пишет предупреждение в отчёт.
+
+**Проверки после рендера** (QC по LESSONS): в `render_report.json` поля субтитров ≥ 60, поле
+панели > 0, размер ≤ 9,5 МБ, LUFS ≈ −14, TP ≤ −1. Дальше посмотреть `--preview` на стыках
+планов, первый и последний кадр. Примеры: `storage/episodes/demo-robot-host/shots.json` (демо
+на 14 с) и `storage/episodes/2026-12-14-youtube-origin/shots.json` (18 планов).

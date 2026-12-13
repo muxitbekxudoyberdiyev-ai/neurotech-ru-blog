@@ -1,0 +1,73 @@
+{
+ "id": "demo-robot-host",
+ "note": "Технический демо-ролик пакета src/animation (не для публикации, факты не проверялись).",
+ "tail": 1.4,
+ "audio": {
+  "narration": "storage/audio/demo-robot-host.mp3",
+  "words": "words.json",
+  "narration_offset": 0.6,
+  "room_tone": "auto",
+  "auto_sfx": true
+ },
+ "robot": {"style": "day", "seed": 5, "start_expr": "happy"},
+ "overlays": {
+  "brand": true,
+  "title": {"text": "ДОМОВОЙ ОБЪЯСНЯЕТ", "sub": "Как появился видеосайт", "until": 2.3}
+ },
+ "captions": true,
+ "shots": [
+  {
+   "start": 0, "set": "studio",
+   "camera": {"from": "full", "to": "medium", "ease": "inout"},
+   "robot": [
+    {"at": 0.0, "do": "wave", "hold": 1.9}
+   ]
+  },
+  {
+   "start": "@покажет", "set": "studio",
+   "camera": {"from": "medium", "to": "close", "punch": [{"at": "@видеосайт", "amount": 0.05}]},
+   "robot": [
+    {"at": 0.0, "expr": "neutral"},
+    {"at": 0.15, "do": "think", "hold": 0.9},
+    {"at": "@видеосайт", "do": "present", "hold": 1.0}
+   ],
+   "face": [
+    {"at": "@видеосайт", "show": {"type": "icon", "name": "play", "label": "видео"}}
+   ]
+  },
+  {
+   "start": "@Всё", "view": "fullscreen", "transition": "screen_zoom",
+   "face": [
+    {"at": 0.0, "show": {"type": "year", "value": 2005, "span": 25, "dur": 0.95, "label": "год"}}
+   ]
+  },
+  {
+   "start": "@А", "set": "studio", "transition": "screen_zoom",
+   "camera": {"from": "panel"},
+   "face": [
+    {"at": 0.0, "show": "eyes"}
+   ],
+   "robot": [
+    {"at": 0.0, "look": [0.6, -0.2]},
+    {"at": "@ролик", "pose": "point_right", "dur": 0.5}
+   ],
+   "panel": [
+    {"at": "@ролик", "show": {"type": "number", "value": 19, "from": 0, "dur": 1.25, "label": "секунд"}, "side": "right"}
+   ]
+  },
+  {
+   "start": "@Коротко", "set": "studio",
+   "camera": {"from": "panel", "to": {"preset": "medium", "zoom_mul": 1.08}},
+   "robot": [
+    {"at": 0.0, "pose": "neutral", "dur": 0.5},
+    {"at": 0.0, "expr": "happy"},
+    {"at": 0.25, "gesture": "nod", "dur": 0.9},
+    {"at": "@навсегда", "do": "celebrate", "hold": 1.3},
+    {"at": "@навсегда+1.4", "expr": "happy"}
+   ],
+   "panel": [
+    {"at": "@навсегда", "hide": true}
+   ]
+  }
+ ]
+}
