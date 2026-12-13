@@ -9,7 +9,7 @@
   "room_tone": "auto",
   "auto_sfx": true
  },
- "robot": {"style": "day", "seed": 5, "start_expr": "happy"},
+ "robot": {"mouth": false, "style": "day", "seed": 5, "start_expr": "happy"},
  "overlays": {
   "brand": true,
   "title": {"text": "ДОМОВОЙ ОБЪЯСНЯЕТ", "sub": "Как появился видеосайт", "until": 2.3}

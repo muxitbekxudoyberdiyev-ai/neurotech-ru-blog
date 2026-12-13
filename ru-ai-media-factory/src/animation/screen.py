@@ -18,7 +18,7 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from .core import (AMBER, EYE, H, SCREEN_BG, W, clamp, e_back, e_inout, e_out, fmt_number, mix, rot,
+from .core import (AMBER, EYE, H, SCREEN_BG, W, clamp, e_back, e_in, e_inout, e_out, fmt_number, mix, rot,
                    num_font, pulse, rrect, ui_font)
 
 WHITE = (240, 252, 255)
@@ -283,6 +283,522 @@ def ic_calendar(d, cx, cy, s, t, col, lw, tl: float = 9.0, date: str = "", **_):
         d.rectangle([x0, band, x1, band + h], fill=_a((210, 225, 235), 1 - k))
 
 
+# ---- pictograms for 2026-12 Shorts (generic, brand-free; see brand/ANIMATION.md §10)
+# Note: ImageDraw on an RGBA layer overwrites pixels (no blending). Translucent shapes are drawn
+# first, opaque ones on top; a halo on an opaque body is drawn as an opaque mixed colour.
+CREAM = (238, 230, 212)
+CUT = (0, 0, 0, 0)                     # punches a transparent hole (keyhole etc.)
+_T_PIECE = [(-1, 0), (0, 0), (1, 0), (0, -1)]
+# settled cells (col, row) of a 6x8 field: the gap in rows 6-7 is exactly a T pointing down
+_SETTLED = [(0, 6), (1, 6), (5, 6), (0, 7), (1, 7), (2, 7), (4, 7), (5, 7)]
+
+
+def skip_value(v: int, target: float, skip) -> int:
+    """Counters never show a forbidden intermediate value (e.g. 91 % that the fact-check removed):
+    `"skip": [91]` jumps to the next value toward the target."""
+    if not skip:
+        return v
+    step = 1 if target >= v else -1
+    while v in skip and v != int(round(target)):
+        v += step
+    return v
+
+
+def _col(c, default):
+    return tuple(c) if c else default
+
+
+def _P(cx, cy, s):
+    return lambda x, y: (cx + x * s, cy + y * s)
+
+
+def _turns(tl: float, every: float, accel: float) -> float:
+    """Number of quarter turns done by tl; period shrinks as every / (1 + accel * tl)."""
+    return (tl + 0.5 * accel * tl * tl) / max(0.02, every)
+
+
+def ic_blocks(d, cx, cy, s, t, col, lw, tl: float = 9.0, rotate_every: float = 0.55, accel: float = 0.0,
+              freeze_at: float | None = None, sway: float = 0.0, counter: int | None = None,
+              counter_dur: float | None = None, piece=None, skip=None, **_):
+    """Our own falling-block field (6x8, no walls, flat cells): a T-piece hovers above a matching gap
+    and keeps turning in place. accel > 0 speeds the turns up (fast turns leave a short trail);
+    freeze_at stops it; sway (deg) = gentle hover rocking; counter = count-up number above the field."""
+    c = 0.25 * s * (0.82 if counter is not None else 1.0)       # leave room for the counter on top
+    x0, y0 = cx - 3 * c, cy - 4 * c + (0.18 * s if counter is not None else 0.0)
+    for i in range(7):                                    # faint dot grid at cell corners
+        for j in range(1, 8):
+            r = max(1.0, 0.025 * s)
+            d.ellipse([x0 + i * c - r, y0 + j * c - r, x0 + i * c + r, y0 + j * c + r], fill=_a(col, 0.22))
+    d.line([(x0 - 0.15 * c, y0 + 8 * c + 0.12 * c), (x0 + 6.15 * c, y0 + 8 * c + 0.12 * c)],
+           fill=_a(col, 0.7), width=max(1, int(lw * 0.6)))
+    dim = mix(col, SCREEN_BG, 0.55)
+    for gx, gy in _SETTLED:
+        d.rounded_rectangle([x0 + gx * c + 0.06 * c, y0 + gy * c + 0.06 * c, x0 + (gx + 1) * c - 0.06 * c,
+                             y0 + (gy + 1) * c - 0.06 * c], 0.14 * c, fill=_a(dim, 1))
+    te = tl if freeze_at is None else min(tl, freeze_at)
+    n = _turns(te, rotate_every, accel)
+    period = rotate_every / (1 + accel * te)
+    snap = clamp((n % 1) * period / min(0.16, 0.6 * period))  # each turn snaps in <= 0.16 s with overshoot
+    ang = 90 * (math.floor(n) + e_back(snap, 2.0))
+    if freeze_at is not None and tl > freeze_at:
+        ang = 90 * round(n)
+    ang += sway * math.sin(t * 1.7)
+    px, py = x0 + 3.5 * c, y0 + 2.5 * c + 0.06 * s * math.sin(t * 1.3)
+    pc = _col(piece, col)
+
+    def draw_piece(a, alpha):
+        for qx, qy in _T_PIECE:
+            ccx, ccy = px + qx * c, py + qy * c
+            pts = rrect(ccx - 0.44 * c, ccy - 0.44 * c, ccx + 0.44 * c, ccy + 0.44 * c, 0.14 * c, 3)
+            d.polygon(rot(pts, px, py, a), fill=_a(pc, alpha))
+
+    if period < 0.2 and (freeze_at is None or tl <= freeze_at):   # fast spin: short motion trail
+        for k, al in ((2, 0.14), (1, 0.3)):
+            draw_piece(ang - 28 * k, al)
+    draw_piece(ang, 1.0)
+    if counter is not None:
+        cd = counter_dur or freeze_at or 2.0
+        v = skip_value(int(round(counter * e_in(tl / cd) if tl < cd else counter)), counter, skip)
+        f = num_font(max(8, int(0.3 * s)))
+        land = pulse(tl - cd, 0.22)
+        d.text((cx, y0 - 0.2 * s), str(v), font=f, fill=_a(mix(WHITE, AMBER, 0.5 * land), 1), anchor="mm")
+
+
+def ic_pin(d, cx, cy, s, t, col, lw, tl: float = 9.0, led: str = "on", rec=None, press_at: float | None = None,
+           blink_every: float = 1.0, flicker_at: float | None = None, body=None, led_size: float = 1.0, **_):
+    """Round wearable badge (neutral cream, one button, amber indicator light; no brand marks).
+    led: on | blink | off; flicker_at = one short dip that never goes dark;
+    rec: None | "dot" (neutral pulsing dot) | "waves" (sound arcs both sides);
+    press_at = button press (s from item start), waves start from it; led_size scales the light (hook shots 1.6)."""
+    bc = _col(body, CREAM)
+    bob = 0.02 * s * math.sin(t * 1.6)
+    y = cy + bob
+    pk = pulse(tl - press_at, 0.28) if press_at is not None and tl >= press_at else 0.0
+    R = 0.86 * s * (1 - 0.03 * pk)
+    if rec == "waves":
+        t0 = press_at if press_at is not None else 0.0
+        if tl >= t0:
+            for i in range(3):
+                ph = ((tl - t0) * 0.9 + i / 3) % 1
+                rr = R * (1.08 + 0.55 * ph)
+                a = 0.85 * (1 - ph) * clamp((tl - t0) / 0.3)
+                for a0 in (-38, 142):
+                    d.arc([cx - rr, y - rr, cx + rr, y + rr], a0, a0 + 76, fill=_a(col, a), width=max(1, int(lw * 0.8)))
+    d.rounded_rectangle([cx - 0.24 * s, y - R - 0.16 * s, cx + 0.24 * s, y - R + 0.2 * s], 0.08 * s,
+                        fill=_a(mix(bc, SCREEN_BG, 0.45), 1))                       # clip tab
+    d.ellipse([cx - R, y - R, cx + R, y + R], fill=_a(bc, 1))
+    d.ellipse([cx - R, y - R, cx + R, y + R], outline=_a(mix(bc, SCREEN_BG, 0.35), 1), width=max(1, int(lw * 0.5)))
+    ri = 0.74 * R
+    d.ellipse([cx - ri, y - ri, cx + ri, y + ri], outline=_a(mix(bc, SCREEN_BG, 0.12), 1), width=max(1, int(lw * 0.35)))
+    br = 0.24 * s * (1 - 0.18 * pk)                       # the one button
+    by = y + 0.1 * s
+    d.ellipse([cx - br, by - br, cx + br, by + br], fill=_a(mix(bc, SCREEN_BG, 0.12 + 0.2 * pk), 1),
+              outline=_a(mix(bc, SCREEN_BG, 0.4), 1), width=max(1, int(lw * 0.4)))
+    on = 1.0
+    if led == "off":
+        on = 0.0
+    elif led == "blink":
+        on = 1.0 if (t % blink_every) < 0.6 * blink_every else 0.15
+    if flicker_at is not None and tl >= flicker_at:
+        on *= 1 - 0.7 * pulse(tl - flicker_at, 0.3)
+    lx, ly, lr = cx + 0.36 * s, y - 0.4 * s, 0.12 * s * led_size
+    if on > 0.05:                                         # opaque halo: mixed over the cream body
+        hmax = R - math.hypot(lx - cx, ly - y) - 0.02 * s          # opaque halo must stay on the body
+        for k, hr in ((0.22, 2.1), (0.45, 1.55)):
+            rr = max(lr, min(lr * hr, hmax))
+            d.ellipse([lx - rr, ly - rr, lx + rr, ly + rr], fill=_a(mix(bc, AMBER, k * on), 1))
+    d.ellipse([lx - lr, ly - lr, lx + lr, ly + lr], fill=_a(mix((120, 110, 96), AMBER, on), 1))
+    if on > 0.5:
+        hr = 0.35 * lr
+        d.ellipse([lx - 0.3 * lr - hr, ly - 0.3 * lr - hr, lx - 0.3 * lr + hr, ly - 0.3 * lr + hr], fill=_a(WHITE, 0.9 * on))
+    if rec == "dot":
+        k = 0.5 + 0.5 * math.sin(t * 4.2)
+        rr = 0.09 * s * (1 + 0.25 * k)
+        dx, dy = cx + 1.02 * s, y - 0.78 * s
+        d.ellipse([dx - rr, dy - rr, dx + rr, dy + rr], fill=_a(col, 0.45 + 0.55 * k))
+
+
+def ic_key(d, cx, cy, s, t, col, lw, tl: float = 9.0, turn_at: float | None = None, shine: bool = True, **_):
+    """Key (e.g. "admin key"): gentle swing, glint along the shaft; turn_at = quarter turn as if in a lock."""
+    ang = -8 + 6 * math.sin(t * 1.5)
+    if turn_at is not None and tl >= turn_at:
+        ang += 90 * e_back((tl - turn_at) / 0.4, 1.6)
+    th = 0.09 * s
+    shaft = [(-0.2, -th / s), (0.98, -th / s), (0.98, th / s), (-0.2, th / s)]
+    teeth = [(0.58, th / s), (0.74, th / s), (0.74, 0.42), (0.58, 0.42)]
+    teeth2 = [(0.8, th / s), (0.98, th / s), (0.98, 0.32), (0.8, 0.32)]
+    Q = lambda pts: rot([(cx + x * s - 0.1 * s, cy + y * s) for x, y in pts], cx, cy, ang)  # noqa: E731
+    for p in (shaft, teeth, teeth2):
+        d.polygon(Q(p), fill=_a(col, 1))
+    bx, by = Q([(-0.55, 0.0)])[0]
+    ro, ri = 0.44 * s, 0.17 * s
+    d.ellipse([bx - ro, by - ro, bx + ro, by + ro], fill=_a(col, 1))
+    d.ellipse([bx - ri, by - ri, bx + ri, by + ri], fill=CUT)
+    if shine:
+        ph = (t % 2.4) / 0.6
+        if ph < 1:
+            gx = -0.15 + 1.1 * e_inout(ph)
+            d.polygon(Q([(gx, -th / s), (gx + 0.08, -th / s), (gx + 0.02, th / s), (gx - 0.06, th / s)]),
+                      fill=_a(mix(col, WHITE, 0.75), 1))
+
+
+def ic_gamepad(d, cx, cy, s, t, col, lw, **_):
+    """Generic game controller: cross pad, two buttons that press in turn."""
+    P = _P(cx, cy + 0.03 * s * math.sin(t * 1.8), s)
+
+    def body(k):                                          # k = inset in px
+        u = k / s
+        d.rounded_rectangle([*P(-0.98 + u, -0.48 + u), *P(0.98 - u, 0.28 - u)], max(1, (0.3 - u) * s), fill=fill)
+        for gx in (-0.62, 0.62):
+            d.ellipse([*P(gx - 0.36 + u, -0.2 + u), *P(gx + 0.36 - u, 0.72 - u)], fill=fill)
+
+    fill = _a(col, 1)
+    body(0)
+    fill = _a(col, 0.16)
+    body(lw)                                              # inset overwrite -> outline of the union
+    ax, ay, a, b = -0.56, -0.12, 0.26, 0.085
+    d.rectangle([*P(ax - a, ay - b), *P(ax + a, ay + b)], fill=_a(col, 1))
+    d.rectangle([*P(ax - b, ay - a), *P(ax + b, ay + a)], fill=_a(col, 1))
+    for i, (bx, by) in enumerate(((0.46, 0.0), (0.7, -0.2))):
+        pk = pulse(((t * 1.4) % 1) - i * 0.5, 0.22)
+        r = 0.11 * s * (1 - 0.15 * pk)
+        x, y = P(bx, by)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=_a(mix(col, WHITE, 0.6 * pk), 1))
+
+
+def _flame(d, x, y, w, h, t, seed: float = 0.0):
+    """Flickering flame with its base at (x, y); w = half width, h = height (px)."""
+    fl = 1 + 0.12 * math.sin(t * 13 + seed) + 0.07 * math.sin(t * 21 + 2 * seed)
+    tip = 0.35 * w * math.sin(t * 7 + seed)
+    for k, c in ((1.0, AMBER), (0.55, mix(AMBER, WHITE, 0.65))):
+        hh, ww = h * fl * k, w * k
+        pts = [(x + ww * math.cos(math.pi * i / 10), y - ww + ww * math.sin(math.pi * i / 10)) for i in range(11)]
+        pts += [(x - ww * 0.7, y - ww - hh * 0.25), (x + tip * k, y - hh), (x + ww * 0.7, y - ww - hh * 0.25)]
+        d.polygon(pts, fill=_a(c, 1))
+
+
+def ic_torch(d, cx, cy, s, t, col, lw, **_):
+    """Wall torch: handle in the icon colour, flickering amber flame, rising sparks."""
+    d.polygon([(cx - 0.2 * s, cy - 0.05 * s), (cx + 0.2 * s, cy - 0.05 * s), (cx + 0.09 * s, cy + 0.95 * s),
+               (cx - 0.09 * s, cy + 0.95 * s)], fill=_a(col, 1))
+    d.rounded_rectangle([cx - 0.27 * s, cy - 0.12 * s, cx + 0.27 * s, cy + 0.04 * s], 0.04 * s, fill=_a(col, 1))
+    for i in range(3):
+        ph = (t * 0.8 + i / 3) % 1
+        x = cx + 0.18 * s * math.sin(t * 3 + i * 2.1) * ph
+        y = cy - 0.55 * s - 0.5 * s * ph
+        r = 0.04 * s * (1 - ph)
+        if r > 0.5:
+            d.ellipse([x - r, y - r, x + r, y + r], fill=_a(AMBER, 1 - ph))
+    _flame(d, cx, cy - 0.12 * s, 0.3 * s, 0.85 * s, t)
+
+
+def ic_sword(d, cx, cy, s, t, col, lw, angle: float = -40, **_):
+    """Simple straight sword, tilted; a glint runs up the blade."""
+    Q = lambda pts: rot([(cx + x * s, cy + y * s) for x, y in pts], cx, cy, angle + 3 * math.sin(t * 1.4))  # noqa: E731
+    d.polygon(Q([(-0.11, 0.35), (-0.11, -0.82), (0.0, -1.05), (0.11, -0.82), (0.11, 0.35)]), fill=_a(col, 1))
+    d.line(Q([(0.0, 0.3), (0.0, -0.8)]), fill=_a(mix(col, SCREEN_BG, 0.35), 1), width=max(1, int(lw * 0.35)))
+    d.polygon(Q([(-0.42, 0.35), (0.42, 0.35), (0.42, 0.47), (-0.42, 0.47)]), fill=_a(col, 1))
+    d.polygon(Q([(-0.07, 0.47), (0.07, 0.47), (0.07, 0.82), (-0.07, 0.82)]), fill=_a(mix(col, SCREEN_BG, 0.25), 1))
+    p = Q([(0.0, 0.9)])[0]
+    r = 0.11 * s
+    d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=_a(col, 1))
+    ph = (t % 2.6) / 0.7
+    if ph < 1:
+        gy = 0.3 - 1.1 * e_inout(ph)
+        d.polygon(Q([(-0.1, gy), (0.1, gy - 0.12), (0.1, gy - 0.04), (-0.1, gy + 0.08)]), fill=_a(mix(col, WHITE, 0.8), 1))
+
+
+def ic_dungeon(d, cx, cy, s, t, col, lw, torches: bool = True, **_):
+    """Old dungeon doorway built from square stones, steps going down into the dark, two torches."""
+    P = _P(cx, cy, s)
+    ri, ro, top = 0.52, 0.76, -0.18
+    d.rectangle([*P(-ri, top), *P(ri, 0.9)], fill=_a(col, 0.1))
+    d.pieslice([*P(-ri, top - ri), *P(ri, top + ri)], 180, 360, fill=_a(col, 0.1))
+    for i in range(4):                                    # steps fading into the dark
+        y = 0.9 - 0.17 * i
+        w = ri * (1 - 0.18 * i)
+        d.rectangle([*P(-w, y - 0.05), *P(w, y)], fill=_a(col, 0.55 - 0.12 * i))
+    for i in range(7):                                    # arch stones
+        a0, a1 = 180 + i * 180 / 7 + 2.5, 180 + (i + 1) * 180 / 7 - 2.5
+        pts = [P(math.cos(math.radians(a)) * r, top + math.sin(math.radians(a)) * r)
+               for r, rng in ((ro, (a0, a1)), (ri, (a1, a0))) for a in (rng[0] + (rng[1] - rng[0]) * k / 4 for k in range(5))]
+        d.polygon(pts, fill=_a(col, 1))
+    for side in (-1, 1):                                  # pillar stones
+        for j in range(4):
+            y0 = top + 0.03 + j * 0.27
+            d.rectangle([*P(side * ri if side > 0 else -ro, y0), *P(ro if side > 0 else -ri, y0 + 0.23)], fill=_a(col, 1))
+    d.line([P(-1.1, 0.93), P(1.1, 0.93)], fill=_a(col, 0.7), width=max(1, int(lw * 0.6)))
+    if torches:
+        for side in (-1, 1):
+            x, y = P(side * 0.98, 0.0)
+            d.polygon([(x - 0.06 * s, y), (x + 0.06 * s, y), (x + 0.03 * s, y + 0.3 * s), (x - 0.03 * s, y + 0.3 * s)],
+                      fill=_a(col, 1))
+            _flame(d, x, y, 0.1 * s, 0.32 * s, t, seed=side * 1.7)
+
+
+def ic_mic(d, cx, cy, s, t, col, lw, live: bool = True, **_):
+    """Microphone on a stand; live = level arcs pulse on both sides."""
+    if live:
+        for i in range(2):
+            k = 0.5 + 0.5 * math.sin(t * 6 + i * 1.3)
+            rr = (0.62 + 0.24 * i) * s
+            for a0 in (-35, 145):
+                d.arc([cx - rr, cy - 0.38 * s - rr, cx + rr, cy - 0.38 * s + rr], a0, a0 + 70,
+                      fill=_a(col, (0.35 + 0.5 * k) * (1 - 0.35 * i)), width=max(1, int(lw * 0.7)))
+    d.rounded_rectangle([cx - 0.3 * s, cy - s, cx + 0.3 * s, cy + 0.2 * s], 0.3 * s, fill=_a(col, 1))
+    for j in range(3):
+        y = cy - 0.68 * s + j * 0.2 * s
+        d.line([cx - 0.18 * s, y, cx + 0.18 * s, y], fill=_a(mix(col, SCREEN_BG, 0.5), 1), width=max(1, int(lw * 0.45)))
+    d.arc([cx - 0.5 * s, cy - 0.45 * s, cx + 0.5 * s, cy + 0.45 * s], 0, 180, fill=_a(col, 1), width=lw)
+    d.line([cx, cy + 0.45 * s, cx, cy + 0.82 * s], fill=_a(col, 1), width=lw)
+    d.rounded_rectangle([cx - 0.36 * s, cy + 0.8 * s, cx + 0.36 * s, cy + 0.8 * s + lw], lw / 2, fill=_a(col, 1))
+
+
+def ic_waveform(d, cx, cy, s, t, col, lw, active: bool = True, bars: int = 11, speed: float = 1.0, **_):
+    """Live audio waveform: rounded bars, taller in the middle; active=False -> flat (silence)."""
+    n = max(3, int(bars))
+    bw = 2.0 * s / (n * 1.6)
+    for i in range(n):
+        x = cx - s + (i + 0.5) * 2.0 * s / n
+        env = 0.35 + 0.65 * math.sin(math.pi * (i + 0.5) / n)
+        tt = t * speed
+        v = abs(math.sin(tt * 5.1 + i * 1.7) * 0.6 + math.sin(tt * 8.3 + i * 0.9) * 0.4) if active else 0.0
+        h = max(bw, (0.18 + 0.82 * v) * env * 1.6 * s) if active else bw
+        d.rounded_rectangle([x - bw / 2, cy - h / 2, x + bw / 2, cy + h / 2], bw / 2,
+                            fill=_a(col, 1 if i % 4 else 0.85))
+
+
+def ic_notes(d, cx, cy, s, t, col, lw, tl: float = 9.0, rows: int = 3, checks: bool = True,
+             question: bool = False, stagger: float = 0.18, **_):
+    """Summary card: a header bar and rows (check marks or dots) appearing one by one;
+    question=True adds a last row with an amber "?" (open question)."""
+    x0, x1, y0, y1 = cx - 0.8 * s, cx + 0.8 * s, cy - 0.98 * s, cy + 0.98 * s
+    d.rounded_rectangle([x0, y0, x1, y1], 0.14 * s, fill=_a(col, 0.14))
+    d.rounded_rectangle([x0, y0, x1, y1], 0.14 * s, outline=_a(col, 1), width=lw)
+    d.rounded_rectangle([x0 + 0.2 * s, y0 + 0.2 * s, x0 + 0.95 * s, y0 + 0.36 * s], 0.08 * s, fill=_a(col, 1))
+    total = int(rows) + (1 if question else 0)
+    step = 1.36 * s / max(1, total)
+    for i in range(total):
+        k = clamp((tl - 0.1 - i * stagger) / 0.25)
+        if k <= 0:
+            continue
+        y = y0 + 0.62 * s + (i + 0.5) * step - 0.06 * s * (1 - e_back(k))
+        q = question and i == total - 1
+        mc = AMBER if q else col
+        r = 0.13 * s
+        mx = x0 + 0.33 * s
+        if q:
+            d.ellipse([mx - r * 1.2, y - r * 1.2, mx + r * 1.2, y + r * 1.2], fill=_a(mc, k))
+            d.text((mx, y + 0.01 * s), "?", font=ui_font(max(8, int(0.3 * s))), fill=_a(SCREEN_BG, k), anchor="mm")
+        elif checks:
+            ck = clamp((tl - 0.25 - i * stagger) / 0.2)
+            d.ellipse([mx - r, y - r, mx + r, y + r], outline=_a(mc, k), width=max(1, int(lw * 0.6)))
+            if ck > 0:
+                d.line([(mx - 0.6 * r, y), (mx - 0.15 * r, y + 0.5 * r), (mx - 0.6 * r + 1.3 * r * ck, y + 0.5 * r - 1.2 * r * ck)],
+                       fill=_a(mc, 1), width=max(1, int(lw * 0.7)), joint="curve")
+        else:
+            d.ellipse([mx - r * 0.5, y - r * 0.5, mx + r * 0.5, y + r * 0.5], fill=_a(mc, k))
+        ln = (0.9 if i % 2 == 0 else 0.68) * s * e_out(k)
+        d.rounded_rectangle([x0 + 0.58 * s, y - 0.06 * s, x0 + 0.58 * s + ln, y + 0.06 * s], 0.06 * s,
+                            fill=_a(mc, 0.85 * k))
+
+
+def ic_moon(d, cx, cy, s, t, col, lw, stars: bool = True, **_):
+    """Crescent moon (evening / night digest) with twinkling stars."""
+    R, ox, oy, r2 = 0.8 * s, 0.42 * s, -0.3 * s, 0.7 * s
+    mx, my = cx - 0.15 * s, cy + 0.05 * s
+    outer = []
+    for i in range(121):
+        a = 2 * math.pi * i / 120
+        x, y = mx + R * math.cos(a), my + R * math.sin(a)
+        if math.hypot(x - mx - ox, y - my - oy) > r2:
+            outer.append((a, (x, y)))
+    inner = []
+    for i in range(121):
+        a = 2 * math.pi * i / 120
+        x, y = mx + ox + r2 * math.cos(a), my + oy + r2 * math.sin(a)
+        if math.hypot(x - mx, y - my) < R:
+            inner.append((a, (x, y)))
+    # order the outer arc as one run (the gap sits near the inner circle) and the inner arc back
+    def run(seq):
+        if not seq:
+            return []
+        gaps = [i for i in range(1, len(seq)) if seq[i][0] - seq[i - 1][0] > 0.1]
+        if gaps:
+            g = gaps[0]
+            seq = seq[g:] + seq[:g]
+        return [p for _, p in seq]
+    o, inn = run(outer), run(inner)
+    if o and inn:
+        d.polygon(o + inn[::-1] if math.dist(o[-1], inn[-1]) < math.dist(o[-1], inn[0]) else o + inn,
+                  fill=_a(col, 1))
+    if stars:
+        for i, (sx, sy, sz) in enumerate(((0.72, -0.62, 0.16), (0.95, 0.05, 0.1), (0.5, 0.42, 0.12))):
+            k = 0.5 + 0.5 * math.sin(t * 2.6 + i * 2.2)
+            x, y, z = cx + sx * s, cy + sy * s, sz * s * (0.7 + 0.5 * k)
+            w = z * 0.28
+            d.polygon([(x, y - z), (x + w, y - w), (x + z, y), (x + w, y + w), (x, y + z), (x - w, y + w), (x - z, y),
+                       (x - w, y - w)], fill=_a(col, 0.5 + 0.5 * k))
+
+
+def _shield_pts(cx, cy, s, k: float = 1.0):
+    pts = []
+    for i in range(9):                                    # top edge, slightly arched
+        u = -1 + 2 * i / 8
+        pts.append((cx + 0.8 * s * k * u, cy + (-0.82 - 0.14 * (1 - u * u)) * s * k))
+    for i in range(1, 13):                                # right side down to the point
+        u = i / 12
+        pts.append((cx + 0.8 * s * k * (1 - u ** 2.2), cy + (-0.82 + 1.86 * u) * s * k))
+    left = [(2 * cx - x, y) for x, y in pts[9:-1]][::-1]
+    return pts + left
+
+
+def ic_shield(d, cx, cy, s, t, col, lw, tl: float = 9.0, mark: str = "check", hit_at: float | None = None, **_):
+    """Defence shield; mark: check | none; hit_at = a blocked hit (flash ring + short shake)."""
+    sh = 0.0
+    if hit_at is not None and tl >= hit_at:
+        hk = tl - hit_at
+        sh = 0.06 * s * math.sin(hk * 40) * clamp(1 - hk / 0.35)
+        if hk < 0.5:
+            rr = s * (1.0 + 0.5 * hk / 0.5)
+            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=_a(col, 0.8 * (1 - hk / 0.5)), width=max(1, int(lw * 0.6)))
+    x = cx + sh
+    pts = _shield_pts(x, cy, s)
+    d.polygon(pts, fill=_a(col, 0.18))
+    d.line(pts + [pts[0]], fill=_a(mix(col, WHITE, 0.25 * (0.5 + 0.5 * math.sin(t * 2))), 1), width=lw, joint="curve")
+    inner = _shield_pts(x, cy, s, 0.72)
+    d.line(inner + [inner[0]], fill=_a(col, 0.45), width=max(1, int(lw * 0.45)), joint="curve")
+    if mark == "check":
+        d.line([(x - 0.32 * s, cy - 0.04 * s), (x - 0.06 * s, cy + 0.24 * s), (x + 0.36 * s, cy - 0.3 * s)],
+               fill=_a(col, 1), width=int(lw * 1.3), joint="curve")
+
+
+def ic_lock(d, cx, cy, s, t, col, lw, tl: float = 9.0, unlock_at: float | None = None, open: bool = False, **_):
+    """Padlock with a keyhole; unlock_at = shackle springs open (or open=True from the start)."""
+    k = 1.0 if open else (e_back((tl - unlock_at) / 0.35, 2.0) if unlock_at is not None and tl >= unlock_at else 0.0)
+    lift = 0.32 * s * k
+    sw = int(lw * 1.4)
+    r = 0.4 * s
+    top = cy - 0.92 * s - lift
+    d.arc([cx - r, top, cx + r, top + 2 * r], 180, 360, fill=_a(col, 1), width=sw)
+    d.line([cx - r + sw / 2, top + r, cx - r + sw / 2, cy - 0.05 * s], fill=_a(col, 1), width=sw)
+    d.line([cx + r - sw / 2, top + r, cx + r - sw / 2, cy - 0.05 * s - lift * 1.2], fill=_a(col, 1), width=sw)
+    d.rounded_rectangle([cx - 0.68 * s, cy - 0.12 * s, cx + 0.68 * s, cy + 0.92 * s], 0.16 * s, fill=_a(col, 1))
+    hr = 0.13 * s
+    d.ellipse([cx - hr, cy + 0.22 * s, cx + hr, cy + 0.22 * s + 2 * hr], fill=CUT)
+    d.polygon([(cx - 0.06 * s, cy + 0.4 * s), (cx + 0.06 * s, cy + 0.4 * s), (cx + 0.09 * s, cy + 0.66 * s),
+               (cx - 0.09 * s, cy + 0.66 * s)], fill=CUT)
+
+
+def ic_hourglass(d, cx, cy, s, t, col, lw, tl: float = 9.0, dur: float = 3.0, sand=None, **_):
+    """Hourglass: sand runs from top to bottom over dur seconds (from item start)."""
+    sc = _col(sand, AMBER)
+    k = clamp(tl / dur) if dur > 0 else 1.0
+    w, h, nk = 0.6 * s, 0.82 * s, 0.07 * s
+    top = [(cx - w, cy - h), (cx + w, cy - h), (cx + nk, cy), (cx - nk, cy)]
+    bot = [(cx - nk, cy), (cx + nk, cy), (cx + w, cy + h), (cx - w, cy + h)]
+    d.polygon(top, fill=_a(col, 0.12))
+    d.polygon(bot, fill=_a(col, 0.12))
+    ft = 1 - k                                            # top sand: lower part of the upper cone
+    if ft > 0.01:
+        yy = cy - h * math.sqrt(ft) * 0.92
+        ww = (cy - yy) / h * (w - nk) + nk
+        d.polygon([(cx - ww, yy), (cx + ww, yy), (cx + nk, cy - 0.02 * s), (cx - nk, cy - 0.02 * s)], fill=_a(sc, 1))
+    if k > 0.01:                                          # bottom pile: a mound growing up
+        ph = 0.92 * h * math.sqrt(k)
+        d.polygon([(cx - w + 0.04 * s, cy + h - 0.02 * s), (cx + w - 0.04 * s, cy + h - 0.02 * s),
+                   (cx + 0.18 * s, cy + h - ph * 0.75), (cx, cy + h - ph), (cx - 0.18 * s, cy + h - ph * 0.75)],
+                  fill=_a(sc, 1))
+    if 0 < k < 1:
+        d.line([cx, cy, cx, cy + h - 0.9 * h * math.sqrt(k)], fill=_a(sc, 1), width=max(1, int(lw * 0.4)))
+    d.line(top + [top[0]], fill=_a(col, 1), width=max(1, int(lw * 0.7)), joint="curve")
+    d.line(bot + [bot[0]], fill=_a(col, 1), width=max(1, int(lw * 0.7)), joint="curve")
+    for yy in (cy - h - 0.06 * s, cy + h + 0.06 * s):
+        d.rounded_rectangle([cx - 0.78 * s, yy - 0.08 * s, cx + 0.78 * s, yy + 0.08 * s], 0.05 * s, fill=_a(col, 1))
+
+
+def ic_bot(d, cx, cy, s, t, col, lw, **_):
+    """Tiny generic bot head (an AI agent): antenna light, blinking eyes. Never a person."""
+    P = _P(cx, cy + 0.03 * s * math.sin(t * 2.3), s)
+    for side in (-1, 1):
+        d.rounded_rectangle([*P(side * 0.86 - 0.1, -0.12), *P(side * 0.86 + 0.1, 0.28)], 0.05 * s, fill=_a(col, 1))
+    d.rounded_rectangle([*P(-0.76, -0.5), *P(0.76, 0.66)], 0.26 * s, fill=_a(col, 0.16))
+    d.rounded_rectangle([*P(-0.76, -0.5), *P(0.76, 0.66)], 0.26 * s, outline=_a(col, 1), width=lw)
+    d.line([P(0, -0.5), P(0, -0.82)], fill=_a(col, 1), width=max(1, int(lw * 0.7)))
+    k = 0.5 + 0.5 * math.sin(t * 5)
+    ar = 0.11 * s
+    ax, ay = P(0, -0.88)
+    d.ellipse([ax - ar, ay - ar, ax + ar, ay + ar], fill=_a(mix(col, WHITE, 0.5 * k), 1))
+    bl = 0.12 if (t % 3.1) < 0.12 else 1.0
+    for side in (-1, 1):
+        x, y = P(side * 0.33, 0.04)
+        hh = 0.16 * s * bl
+        d.rounded_rectangle([x - 0.11 * s, y - hh, x + 0.11 * s, y + hh], min(0.11 * s, hh), fill=_a(col, 1))
+    d.rounded_rectangle([*P(-0.28, 0.36), *P(0.28, 0.44)], 0.04 * s, fill=_a(col, 0.7))
+
+
+def ic_cursor(d, cx, cy, s, t, col, lw, click_every: float = 1.6, **_):
+    """Pointer arrow (abstract "intruder" marker) that clicks: ring at the tip."""
+    tx, ty = cx - 0.45 * s, cy - 0.85 * s
+    ph = (t % click_every) / click_every
+    pk = pulse(ph, 0.15)
+    if ph < 0.4:
+        rr = 0.5 * s * ph / 0.4
+        d.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], outline=_a(col, 0.8 * (1 - ph / 0.4)), width=max(1, int(lw * 0.6)))
+    k = 1 - 0.08 * pk
+    pts = [(0, 0), (0, 1.45), (0.36, 1.1), (0.6, 1.62), (0.84, 1.5), (0.6, 1.0), (1.05, 1.0)]
+    pts = [(tx + x * s * k, ty + y * s * k) for x, y in pts]
+    d.polygon(pts, fill=_a(col, 0.25))
+    d.line(pts + [pts[0]], fill=_a(col, 1), width=lw, joint="curve")
+
+
+def ic_dial(d, cx, cy, s, t, col, lw, tl: float = 9.0, value: float = 1.0, total: float = 1.0, dur: float = 1.2,
+            fill=None, number: bool = True, skip=None, **_):
+    """Ring clock: track of `total`, amber sector fills to `value` over dur; count-up in the centre."""
+    fc = _col(fill, AMBER)
+    k = e_out(tl / dur) if dur > 0 else 1.0
+    frac = clamp(value / total if total else 0) * k
+    ww = max(2, int(0.2 * s))
+    r = 0.9 * s
+    for i in range(12):
+        a = math.radians(i * 30)
+        d.line([cx + 1.02 * s * math.sin(a), cy - 1.02 * s * math.cos(a), cx + 1.1 * s * math.sin(a),
+                cy - 1.1 * s * math.cos(a)], fill=_a(col, 0.6), width=max(1, int(lw * 0.4)))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=_a(col, 0.28), width=ww)
+    if frac > 0.002:
+        d.arc([cx - r, cy - r, cx + r, cy + r], -90, -90 + 360 * frac, fill=_a(fc, 1), width=ww)
+        a = math.radians(360 * frac)
+        ex, ey = cx + (r - ww / 2) * math.sin(a), cy - (r - ww / 2) * math.cos(a)
+        land = pulse(tl - dur, 0.25)
+        rr = ww * (0.5 + 0.3 * land)
+        d.ellipse([ex - rr, ey - rr, ex + rr, ey + rr], fill=_a(mix(fc, WHITE, 0.4 * land), 1))
+    if number:
+        v = str(skip_value(int(round(value * k)), value, skip))
+        f = num_font(max(8, int(0.62 * s)))
+        while d.textlength(v, font=f) > 1.2 * s and f.size > 8:
+            f = num_font(int(f.size * 0.92))
+        d.text((cx, cy), v, font=f, fill=_a(WHITE, 1), anchor="mm")
+
+
+def ic_paddle(d, cx, cy, s, t, col, lw, **_):
+    """Generic ball-and-paddles game: two paddles follow a bouncing ball, dashed centre line."""
+    for i in range(6):
+        y = cy - 0.85 * s + i * 0.32 * s
+        d.rectangle([cx - 0.03 * s, y, cx + 0.03 * s, y + 0.16 * s], fill=_a(col, 0.4))
+    u = (t * 0.55) % 2
+    bx = cx - 0.66 * s * (2 * abs(u - 1) - 1)          # triangle wave between the paddles
+    v = (t * 0.83) % 2
+    by = cy + 0.75 * s * (2 * abs(v - 1) - 1)
+    for side in (-1, 1):
+        py = cy + clamp((by - cy) / s * 0.85, -0.6, 0.6) * s if (bx - cx) * side > 0 else cy + 0.2 * s * math.sin(t + side)
+        d.rounded_rectangle([cx + side * 0.9 * s - 0.1 * s, py - 0.32 * s, cx + side * 0.9 * s + 0.1 * s, py + 0.32 * s],
+                            0.06 * s, fill=_a(col, 1))
+    r = 0.12 * s
+    d.rectangle([bx - r, by - r, bx + r, by + r], fill=_a(AMBER, 1))
+    d.line([(cx - 1.05 * s, cy - s), (cx + 1.05 * s, cy - s)], fill=_a(col, 0.6), width=max(1, int(lw * 0.4)))
+    d.line([(cx - 1.05 * s, cy + s), (cx + 1.05 * s, cy + s)], fill=_a(col, 0.6), width=max(1, int(lw * 0.4)))
+
+
 def lerp_(a, b, k):
     return a + (b - a) * k
 
@@ -291,7 +807,7 @@ ICONS = {k[3:]: v for k, v in dict(globals()).items() if k.startswith("ic_")}
 
 
 # ---------------------------------------------------------------- eyes
-EYE_MODES = ("neutral", "happy", "wide", "think", "loading", "squint", "sad", "closed", "lines", "off")
+EYE_MODES = ("neutral", "happy", "wide", "think", "loading", "squint", "sad", "closed", "lines", "off", "flat")
 
 
 def draw_eyes(d: ImageDraw.ImageDraw, box, eyes: dict, t: float, col=EYE):
@@ -301,18 +817,27 @@ def draw_eyes(d: ImageDraw.ImageDraw, box, eyes: dict, t: float, col=EYE):
     mode = eyes.get("mode", "neutral")
     op = eyes.get("open", 1.0)
     lx, ly = eyes.get("look", (0.0, 0.0))
-    if mode == "off" or op <= 0.01:
+    if mode == "off":
+        return
+    mouth = eyes.get("mouth")                       # None = no mouth (feature off); 0..1 = openness
+    if mouth is not None and mode not in ("think", "loading", "closed"):
+        _mouth(d, cx + lx * 14 * e, cy + 50 * e + ly * 8 * e, e, mouth, mode, col)
+        cy -= 12 * e                                # eyes move up a little to make room
+    if op <= 0.01:
         return
     for kx in (-1, 1):
         ex, ey = cx + kx * 50 * e + lx * 22 * e, cy + ly * 16 * e
-        if mode in ("neutral", "squint", "sad", "wide"):
+        if mode in ("neutral", "squint", "sad", "wide", "flat"):
             hw = (27 if mode == "wide" else 22) * e
             hh = (46 if mode == "wide" else 38) * e * max(0.06, op)
             top, bot = ey - hh, ey + hh
             if mode == "squint":           # flat, narrow: sceptical / "hmm"
                 top, bot = ey - hh * 0.28, ey + hh * 0.5
                 hw *= 1.12
-            pts = rrect(ex - hw, top, ex + hw, bot, min(hw, (bot - top) / 2) if mode != "squint" else 7 * e)
+            elif mode == "flat":           # deadpan: heavy flat upper lid, half-open, unimpressed
+                top, bot = ey - hh * 0.05, ey + hh * 0.8
+                hw *= 1.05
+            pts = rrect(ex - hw, top, ex + hw, bot, min(hw, (bot - top) / 2) if mode not in ("squint", "flat") else 7 * e)
             if mode == "sad":              # inner-top corner slanted down: worried brows
                 drop = (bot - top) * 0.42
                 pts = [(x, max(y, top + drop * clamp(((x - ex) * -kx / hw + 1) / 2))) if y < ey else (x, y)
@@ -345,6 +870,42 @@ def draw_eyes(d: ImageDraw.ImageDraw, box, eyes: dict, t: float, col=EYE):
             d.ellipse([x - r, y - r, x + r, y + r], fill=_a(col, 0.45 + 0.55 * b))
 
 
+def _mouth(d: ImageDraw.ImageDraw, x: float, y: float, e: float, a: float, mode: str, col):
+    """Cartoon mouth in the screen colour. a = openness 0..1 (from lipsync.mouth_track).
+    Closed: a rounded line (smile when happy, corners down when sad, short when flat/squint, "o" when wide);
+    open: a rounded shape with a dark inside, height grows with a."""
+    a = clamp(a)
+    if mode == "flat":
+        a *= 0.35                                    # deadpan barely moves its mouth
+    elif mode in ("squint", "lines"):
+        a *= 0.7
+    lw = max(2, int(6 * e))
+    if mode == "wide":                               # surprise: round "o", bigger when talking
+        r = (9 + 9 * a) * e
+        rr = r * (1.15 + 0.15 * a)
+        d.ellipse([x - r, y - rr, x + r, y + rr], outline=_a(col, 1), width=lw)
+        return
+    if a < 0.06:
+        w = {"flat": 15, "squint": 18, "lines": 22}.get(mode, 20) * e
+        if mode == "happy":
+            d.arc([x - 24 * e, y - 20 * e, x + 24 * e, y + 8 * e], 25, 155, fill=_a(col, 1), width=lw)
+        elif mode == "sad":
+            d.arc([x - 20 * e, y - 2 * e, x + 20 * e, y + 22 * e], 205, 335, fill=_a(col, 1), width=lw)
+        else:
+            d.rounded_rectangle([x - w, y - lw / 2, x + w, y + lw / 2], lw / 2, fill=_a(col, 1))
+        return
+    w = (19 + 8 * a) * e
+    h = (6 + 30 * a) * e
+    dy = 4 * e if mode == "happy" else 0.0           # happy talks with the corners up a bit
+    d.rounded_rectangle([x - w, y - h / 2 - dy, x + w, y + h / 2], min(w, h / 2 + 2 * e), fill=_a(col, 1))
+    if h > 12 * e:                                   # open: dark inside, a hint of tongue at the bottom
+        i = lw * 0.9
+        d.rounded_rectangle([x - w + i, y - h / 2 - dy + i, x + w - i, y + h / 2 - i],
+                            max(1, min(w, h / 2) - i), fill=(*SCREEN_BG, 255))
+        tw, th = w * 0.55, max(2, (h - 2 * i) * 0.32)
+        d.rounded_rectangle([x - tw, y + h / 2 - i - th, x + tw, y + h / 2 - i], th / 2, fill=_a(mix(col, SCREEN_BG, 0.55), 1))
+
+
 # ---------------------------------------------------------------- content
 def draw_content(d: ImageDraw.ImageDraw, box, item: dict, tl: float, t: float, eyes: dict | None = None):
     """Draw one content item into box (px). tl = seconds since the item appeared."""
@@ -371,6 +932,8 @@ def draw_content(d: ImageDraw.ImageDraw, box, item: dict, tl: float, t: float, e
         k = e_out(tl / dur) if dur > 0 else 1.0
         v = v0 + (v1 - v0) * k
         dec = item.get("decimals", 0)
+        if item.get("skip") and dec == 0:
+            v = skip_value(int(round(v)), v1, item["skip"])
         s = str(int(round(v))) if typ == "year" else fmt_number(round(v, dec), dec)
         s = item.get("prefix", "") + s + item.get("suffix", "")
         y = cy - (0.13 * U if label else 0)
@@ -478,7 +1041,7 @@ def draw_content(d: ImageDraw.ImageDraw, box, item: dict, tl: float, t: float, e
             d.rounded_rectangle([x0 + 0.03 * U, y0 + 0.03 * U, x0 + 0.03 * U + (bwid - 0.06 * U) * v, y0 + bh - 0.03 * U],
                                 (bh - 0.06 * U) / 2, fill=_a(col, 1))
         if item.get("percent", True):
-            s = f"{int(round(v * 100))}%"
+            s = f"{skip_value(int(round(v * 100)), float(item['value']) * 100, item.get('skip'))}%"
             _text_c(d, cx, y0 - 0.22 * U, s, num_font(int(0.36 * U)), _a(WHITE, 1))
         if label:
             _text_c(d, cx, y0 + bh + 0.17 * U, label, _fit(label, ui_font, 0.15 * U, 0.9 * bw, d), _a(col, 1))
@@ -499,6 +1062,10 @@ def _draw_group(d: ImageDraw.ImageDraw, box, item: dict, tl: float, t: float, ey
     "move_dur", "fade_to", "fade_at", "fade_dur"}; all times in seconds from the group's start."""
     img = d._image
     bw, bh = box[2] - box[0], box[3] - box[1]
+    # lay the group out in a box with the face-screen aspect (1.36): the face and the taller full-frame box
+    # then hold the same layout, and screen_zoom matches off-centre items too (before, items at y = +-0.86
+    # landed ~55 px apart on the dissolve: double text, QC 2026-12-13)
+    bh = min(bh, bw / 1.36)
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     for ch in item["items"]:
         ctl = tl - ch.get("at", 0.0)
@@ -529,22 +1096,33 @@ def _draw_group(d: ImageDraw.ImageDraw, box, item: dict, tl: float, t: float, ey
         pad_x, pad_y = (lay.width - w) / 2, (lay.height - h) / 2
         draw_content(ImageDraw.Draw(lay), (pad_x, pad_y, pad_x + w, pad_y + h), sub, ctl, t, eyes)
         lay.putalpha(lay.getchannel("A").point(lambda v: int(v * alpha)))
-        img.alpha_composite(lay, (max(0, int(ox - pad_x)), max(0, int(oy - pad_y))))
+        # clip at the canvas edge; clamping the position to 0 shifted the fading copy (text-on-text, QC 2026-12-13)
+        x, y = int(round(ox - pad_x)), int(round(oy - pad_y))
+        sx0, sy0 = max(0, -x), max(0, -y)
+        sx1, sy1 = min(lay.width, img.width - x), min(lay.height, img.height - y)
+        if sx1 > sx0 and sy1 > sy0:
+            img.alpha_composite(lay.crop((sx0, sy0, sx1, sy1)), (x + sx0, y + sy0))
 
 
-def compose_items(size, box, cur, prev, t: float, eyes: dict | None) -> Image.Image:
+def compose_items(size, box, cur, prev, t: float, eyes: dict | None, box_for=None) -> Image.Image:
     """Transparent layer with the current item (+ fading previous item; item "switch" = cross-fade s,
     e.g. 0.4 for a heart-to-film "morph")."""
+    # box_for(item) -> box: the face draws eyes edge to edge but content inset; the fading previous item must
+    # keep ITS box (it was drawn into the eyes' full box: 14 % too big on every content -> eyes switch, QC 2026-12-13)
     layer = Image.new("RGBA", size, (0, 0, 0, 0))
     item, t0 = cur
+    if box_for is not None:
+        box = box_for(item)
     since = t - t0
     if t0 <= 0.0:          # content present from frame 0 is drawn settled: frame 0 is the feed thumbnail
         since += 10.0
     sw = item.get("switch", SWITCH)
+    if prev is not None and prev[0].get("type", "eyes") == "eyes" and item.get("type", "eyes") == "eyes":
+        prev = None                          # eyes -> eyes: the eye state is continuous, no cross-fade dip
     if prev is not None and since < sw:
         pl = Image.new("RGBA", size, (0, 0, 0, 0))
-        pb = box
-        if sw > SWITCH:                                   # morph: previous item shrinks while fading
+        pb = box_for(prev[0]) if box_for is not None else box
+        if sw > SWITCH and not item.get("switch_fade"):  # morph: previous item shrinks while fading
             k0 = e_inout(since / sw)
             mx, my = (box[2] - box[0]) * 0.25 * k0, (box[3] - box[1]) * 0.25 * k0
             pb = (box[0] + mx, box[1] + my, box[2] - mx, box[3] - my)
@@ -552,6 +1130,13 @@ def compose_items(size, box, cur, prev, t: float, eyes: dict | None) -> Image.Im
         k = 1 - since / sw
         pl.putalpha(pl.getchannel("A").point(lambda v: int(v * k)))
         layer.alpha_composite(pl)
+    if prev is not None and since < sw:      # any switch: the new item fades in on the mirror curve of the old one
+        nl = Image.new("RGBA", size, (0, 0, 0, 0))   # (new eyes + mouth never sit opaque on dissolving content, QC 2026-12-13)
+        draw_content(ImageDraw.Draw(nl), box, item, since, t, eyes)
+        k = since / sw
+        nl.putalpha(nl.getchannel("A").point(lambda v: int(v * k)))
+        layer.alpha_composite(nl)
+        return layer
     draw_content(ImageDraw.Draw(layer), box, item, since, t, eyes)
     return layer
 
@@ -583,9 +1168,11 @@ def face_texture(cur, prev, t: float, eyes: dict, size=FACE_TEX, power: float = 
     out = bg.copy()
     if power > 0.01:
         m = (1 - FACE_INSET) / 2
-        box = (0, 0, size[0], size[1]) if cur[0].get("type", "eyes") == "eyes" else \
-            (size[0] * m, size[1] * m, size[0] * (1 - m), size[1] * (1 - m))
-        layer = compose_items(size, box, cur, prev, t, eyes)
+
+        def box_for(it):
+            return (0, 0, size[0], size[1]) if it.get("type", "eyes") == "eyes" else \
+                (size[0] * m, size[1] * m, size[0] * (1 - m), size[1] * (1 - m))
+        layer = compose_items(size, box_for(cur[0]), cur, prev, t, eyes, box_for)
         if power < 1:
             layer.putalpha(layer.getchannel("A").point(lambda v: int(v * power)))
         out.alpha_composite(_glow(layer, size[1] * 0.07))
@@ -639,18 +1226,42 @@ def _full_static() -> tuple[Image.Image, Image.Image]:
     return bg, over
 
 
-def fullscreen_frame(cur, prev, t: float, eyes: dict) -> Image.Image:
+def _cam_crop(img: Image.Image, cam, depth: float = 1.0) -> Image.Image:
+    """Zoom a full-frame layer by a FullCam state (fcx, fcy, zf); depth < 1 = background (parallax)."""
+    fcx, fcy, zf = cam
+    z = 1 + (zf - 1) * depth
+    if z < 1.0005 and depth == 1.0 and abs(fcx - W / 2) < 0.5 and abs(fcy - H / 2) < 0.5:
+        return img
+    cx, cy = W / 2 + (fcx - W / 2) * depth, H / 2 + (fcy - H / 2) * depth
+    hw, hh = W / 2 / z, H / 2 / z
+    cx, cy = min(max(cx, hw), W - hw), min(max(cy, hh), H - hh)
+    return img.resize((W, H), Image.BILINEAR, box=(cx - hw, cy - hh, cx + hw, cy + hh))
+
+
+def fullscreen_frame(cur, prev, t: float, eyes: dict, cam=None) -> Image.Image:
+    """cam = FullCam state (fcx, fcy, zf) or None: content zooms at depth 1, the dot-grid background at 0.4
+    (parallax), the scanlines stay fixed (zooming them would beat/moire)."""
     bg, over = _full_static()
-    out = bg.copy()
     layer = compose_items((W, H), FULL_BOX, cur, prev, t, eyes)
-    out.alpha_composite(_glow(layer, 46, 2.0))
-    out.alpha_composite(layer)
+    if cam is None:
+        out = bg.copy()
+        out.alpha_composite(_glow(layer, 46, 2.0))
+        out.alpha_composite(layer)
+    else:
+        out = _cam_crop(bg, cam, 0.4)
+        out = out.copy() if out is bg else out
+        fg = _glow(layer, 46, 2.0)
+        fg.alpha_composite(layer)
+        out.alpha_composite(_cam_crop(fg, cam))
     out.alpha_composite(over)
     return out
 
 
 def item_brightness(item: dict) -> float:
-    """Approximate light the screen throws into the room (for the room glow)."""
+    """Approximate light the screen throws into the room (for the room glow). Item "glow" (0..1) overrides it:
+    light content (e.g. the cream pin) washes out under the additive cyan glow, give it 0.2-0.3."""
+    if "glow" in item:
+        return float(item["glow"])
     if item.get("type", "eyes") == "eyes":
         return 0.0 if item.get("expr") == "off" else 0.8
     return 1.0

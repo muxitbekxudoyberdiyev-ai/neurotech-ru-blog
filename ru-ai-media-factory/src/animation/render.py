@@ -22,14 +22,15 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from . import audio as audio_mod
-from .camera import SCREEN_H, Cam, ShotCamera
+from .camera import SCREEN_H, Cam, FullCam, ShotCamera
 from .captions import Captions
+from .lipsync import mouth_track
 from .core import (BLUE, EYE, FPS, H, SS, VIDEOS, W, ROOT, clamp, e_back, e_inout, e_out, ffbin, lerp,
                    num_font, ui_font)
 from .rig import BBOX, draw_robot, screen_center_world
 from .screen import FACE_INSET, FULL_BOX, face_texture, fullscreen_frame, item_brightness, panel_sprite
 from .sets import BGS, load_set
-from .timeline import PANEL_DX, PANEL_DY, PANEL_SIZE, Episode, audio_path, load
+from .timeline import PANEL_DY, PANEL_SIZE, Episode, audio_path, load, panel_dx
 
 MAX_BYTES = int(9.5 * 1024 * 1024)
 
@@ -44,6 +45,7 @@ class Renderer:
         self.ep: Episode = load(ep_dir, estimate_words)
         self.sets = {s: load_set(s) for s in {sh.set for sh in self.ep.shots}}
         self.cams: dict[int, ShotCamera] = {}
+        self.fcams: dict[int, FullCam] = {}
         self.caps = Captions(self.ep.words, self.ep.duration) if self.ep.captions else None
         self.vignettes = {}
         self.shadow = self._shadow_sprite()
@@ -51,6 +53,11 @@ class Renderer:
         self.title = self._title_sprite()
         self.brand = self._brand_sprite()
         self.panel_bounds: list[float] = []
+        # talking mouth on the face-screen (robot.mouth, default true; set false to keep old episodes as they were)
+        self.mouth = None
+        if self.ep.robot_opts.get("mouth", True):
+            self.mouth = mouth_track(audio_path(self.ep, "narration"), self.ep.words, self.ep.duration,
+                                     float(self.ep.audio.get("narration_offset", 0.0)), self.ep.robot.style)
 
     # ------------------------------------------------------------ cached sprites
     @staticmethod
@@ -136,22 +143,32 @@ class Renderer:
             pxy = None
             if p is not None:
                 side = 1 if p[2] == "right" else -1
-                pxy = (rxy[0] + side * PANEL_DX, rxy[1] + PANEL_DY)
+                pxy = (rxy[0] + side * panel_dx(p[0][0].get("panel_size", PANEL_SIZE)), rxy[1] + PANEL_DY)
             self.cams[shot.index] = ShotCamera(shot.camera, shot.start, shot.end, rxy, pxy,
                                                calm=self.sets[shot.set]["calm"])
         return self.cams[shot.index]
 
-    def screen_target(self, shot, t: float) -> tuple[float, float, float]:
-        """Camera (cx, cy, z) at which the face content lands exactly on the full-frame layout."""
+    def fullcam(self, shot) -> FullCam:
+        if shot.index not in self.fcams:
+            self.fcams[shot.index] = FullCam(shot.camera, shot.start, shot.end, FULL_BOX)
+        return self.fcams[shot.index]
+
+    def screen_target(self, shot, t: float, fc=None) -> tuple[float, float, float]:
+        """Camera (cx, cy, z) at which the face content lands exactly on the full-frame layout
+        (fc = FullCam state of the fullscreen shot: the set camera follows its zoom/offset too)."""
         st = self.ep.robot.state(t)
         sx, sy = screen_center_world(st, self.robot_xy(shot.set, st))
         fb = FULL_BOX
         u_full = min((fb[2] - fb[0]) / 1.36, fb[3] - fb[1])
         z = u_full / (SCREEN_H * FACE_INSET)
-        return sx, sy - ((fb[1] + fb[3]) / 2 - H / 2) / z, z
+        cx, cy = sx, sy - ((fb[1] + fb[3]) / 2 - H / 2) / z
+        if fc is not None:
+            fcx, fcy, zf = fc
+            cx, cy, z = cx + (fcx - W / 2) / z, cy + (fcy - H / 2) / z, z * zf
+        return cx, cy, z
 
     # ------------------------------------------------------------ views
-    def set_view(self, shot, t: float, cam: Cam) -> Image.Image:
+    def set_view(self, shot, t: float, cam: Cam, face_switch: float | None = None) -> Image.Image:
         S = self.sets[shot.set]
         # depth of field is decided per shot (blending sharp/blur every frame cost ~35 ms)
         if self.camera(shot).max_zoom >= 1.7:
@@ -176,7 +193,11 @@ class Renderer:
             frame.paste(col, (int(sx - sw / 2), int(sy - sh / 2)), m)
         # face texture
         (cur, prev) = self.ep.face_at(t)
+        if face_switch and prev is not None and t - cur[1] < face_switch:
+            cur = (dict(cur[0], switch=face_switch, switch_fade=True), cur[1])   # zoom-out: old content dissolves into the new
         eyes = st["eyes"]
+        if self.mouth is not None:          # mouth only on the set view, only where eyes are drawn (draw_eyes)
+            eyes = dict(eyes, mouth=self.mouth[min(len(self.mouth) - 1, int(round(tp * FPS)))])
         tex = face_texture(cur, prev, t, eyes)
         # robot layer (supersampled, only its on-screen bbox)
         corners = [cam.p(bx + BBOX[0], by + BBOX[1] + st["hop"]), cam.p(bx + BBOX[2], by + BBOX[3])]
@@ -224,9 +245,9 @@ class Renderer:
     def _panel(self, frame: Image.Image, cam: Cam, pa, st: dict, base_xy, t: float):
         cur, prev, side, appear = pa
         sgn = 1 if side == "right" else -1
-        wx, wy = base_xy[0] + sgn * PANEL_DX, base_xy[1] + PANEL_DY + 6 * math.sin(t * 1.9)
-        k = e_back(appear, 2.0) if appear < 1 else 1.0
         psz = cur[0].get("panel_size", PANEL_SIZE)
+        wx, wy = base_xy[0] + sgn * panel_dx(psz), base_xy[1] + PANEL_DY + 6 * math.sin(t * 1.9)
+        k = e_back(appear, 2.0) if appear < 1 else 1.0
         pw, ph = int(cam.s(psz[0]) * max(0.05, k)), int(cam.s(psz[1]) * max(0.05, k))
         if pw < 8:
             return
@@ -236,8 +257,17 @@ class Renderer:
             f = (W - 2 * safe) / pw
             pw, ph = int(pw * f), int(ph * f)
         spr = panel_sprite(cur, prev, t, (pw, ph), clamp(appear * 1.6))
+        vis = spr.width * 0.8                      # the sprite has ~10% transparent padding per side
+        if vis > W - 2 * safe:
+            f = (W - 2 * safe) / vis
+            pw, ph = int(pw * f), int(ph * f)
+            spr = panel_sprite(cur, prev, t, (pw, ph), clamp(appear * 1.6))
+            vis = spr.width * 0.8
         cx, cy = cam.p(wx, wy)
-        cx = min(max(cx, safe + spr.width / 2), W - safe - spr.width / 2)
+        cx_c = min(max(cx, safe + vis / 2), W - safe - vis / 2)
+        if abs(cx_c - cx) > 0.3 * vis:     # panel really off-screen (e.g. camera still inside the face on a
+            return                          # zoom-out): clamping it in would put it over the face (QC 2026-12-13)
+        cx = cx_c
         cy = min(max(cy, 260 + spr.height / 2), H - 560 - spr.height / 2) if H - 560 - 260 > spr.height else cy
         # beam from the face-screen to the panel
         sx, sy = cam.p(*screen_center_world(st, base_xy))
@@ -257,10 +287,12 @@ class Renderer:
         self.panel_bounds.append(min(x + spr.width * 0.1, W - (x + spr.width * 0.9)))
         frame.paste(spr, (x, y), spr)
 
-    def full_view(self, t: float) -> Image.Image:
-        cur, prev = self.ep.face_at(t)
+    def full_view(self, t: float, fc=None, face_t: float | None = None) -> Image.Image:
+        """face_t: look the content up at this time (zoom-out keeps the previous shot's content on the
+        fullscreen layer, otherwise the new eyes pop in opaque over it — LESSONS / QC 2026-12-13)."""
+        cur, prev = self.ep.face_at(t if face_t is None else face_t)
         st = self.ep.robot.state(t)
-        return fullscreen_frame(cur, prev, t, st["eyes"]).convert("RGB")
+        return fullscreen_frame(cur, prev, t, st["eyes"], fc).convert("RGB")
 
     # ------------------------------------------------------------ frame
     def frame(self, n: int) -> Image.Image:
@@ -270,26 +302,28 @@ class Renderer:
         prev = ep.shots[shot.index - 1] if shot.index > 0 else None
         u = (t - shot.start) / shot.tz
         if shot.view == "fullscreen":
-            img = self.full_view(t)
+            fc = self.fullcam(shot).at(t)
+            img = self.full_view(t, fc)
             if shot.transition == "screen_zoom" and prev is not None and prev.view == "set" and u < 1:
                 base = self.camera(prev).at(t)
-                tx, ty, tz = self.screen_target(prev, t)
-                k = e_inout(u / 0.7)
+                tx, ty, tz = self.screen_target(prev, t, fc)
+                k = e_inout(u / 0.6)        # camera arrives before the dissolve starts: no double image
                 zc = Cam.make(lerp(base.cx, tx, k), lerp(base.cy, ty, k),
                               math.exp(lerp(math.log(base.z), math.log(tz), k)))
                 img = Image.blend(self.set_view(prev, t, zc), img, smooth((u - 0.6) / 0.4))
         else:
             cam = self.camera(shot).at(t)
             if shot.transition == "screen_zoom" and prev is not None and prev.view == "fullscreen" and u < 1:
-                tx, ty, tz = self.screen_target(shot, t)
-                k = e_inout((u - 0.3) / 0.7)
+                fc = self.fullcam(prev).at(t)
+                tx, ty, tz = self.screen_target(shot, t, fc)
+                k = e_inout((u - 0.4) / 0.6)  # camera holds on the screen until the dissolve is done
                 cam = Cam.make(lerp(tx, cam.cx, k), lerp(ty, cam.cy, k), math.exp(lerp(math.log(tz), math.log(cam.z), k)))
-                img = self.set_view(shot, t, cam)
-                img = Image.blend(self.full_view(t), img, smooth(u / 0.4))
+                img = self.set_view(shot, t, cam, face_switch=0.6 * shot.tz)
+                img = Image.blend(self.full_view(t, fc, face_t=shot.start - 1e-3), img, smooth(u / 0.4))
             else:
                 img = self.set_view(shot, t, cam)
         if shot.transition == "fade" and prev is not None and t - shot.start < 0.3:
-            pimg = self.full_view(t) if prev.view == "fullscreen" else self.set_view(prev, t, self.camera(prev).at(t))
+            pimg = self.full_view(t, self.fullcam(prev).at(t)) if prev.view == "fullscreen" else self.set_view(prev, t, self.camera(prev).at(t))
             img = Image.blend(pimg, img, smooth((t - shot.start) / 0.3))
         strength = 0.62 if self.sets[shot.set]["tone"] == "night" else 0.8
         img = ImageChops.multiply(img, self._vignette(strength))
@@ -333,7 +367,7 @@ class Renderer:
             d.text((W / 2, y + 150), ec["handle"], font=ui_font(44), fill=(229, 231, 235, 255), anchor="mm")
         if k < 1:
             lay = self._alpha(lay, k)
-        img.paste(lay, (0, 240 + int(30 * (1 - k))), lay)
+        img.paste(lay, (0, int(ec.get("y", 240)) + int(30 * (1 - k))), lay)   # endcard "y": top of the card layer
 
     @staticmethod
     def _alpha(img: Image.Image, a: float) -> Image.Image:
@@ -430,6 +464,13 @@ def render(ep_dir: Path, workers: int = 4, crf: int = 23) -> dict:
                          0.0 + ep.audio.get("narration_offset", 0.0),
                          audio_path(ep, "music"), ep.audio.get("music_gain_db", -20))
     final = outdir / "final.mp4"
+    try:                                       # a player holding final.mp4 open (Windows lock) must not lose the render
+        if final.exists():
+            open(final, "r+b").close()
+    except PermissionError:
+        final = outdir / "final.pending.mp4"
+        ep.warnings.append("final.mp4 is locked by another program (player?): output written to final.pending.mp4, "
+                           "replace final.mp4 with it after closing the player")
 
     def mux(src: Path):
         subprocess.run([ffbin("ffmpeg"), "-y", "-loglevel", "error", "-i", str(src), "-i", str(wav), "-map", "0:v",

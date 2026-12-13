@@ -1,0 +1,577 @@
+{
+ "id": "2026-12-13-yandex-pin",
+ "note": "8 планов по script.md (фактчек PASS), якоря по настоящему words.json (Dmitry, 24,9 с). Надписи из колонки «Надпись» стоят на экране-лице, на панели или в полноэкранном виде; надпись плана 1 «19 990 ₽ · лампочку не выключить» — overlays.title в две строки (крупно «19 990 ₽», под ним «лампочку не выключить»), до конца плана 1. Финальная карточка лежит поверх плана 8: бейдж с горящей точкой остаётся на лице до конца (петля к кадру 0) вместо глаз happy из плана 9 сценария.",
+ "tail": 1.6,
+ "audio": {
+  "narration": "storage/audio/2026-12-13-yandex-pin.mp3",
+  "words": "words.json",
+  "narration_offset": 0.0,
+  "room_tone": "auto",
+  "music": null,
+  "auto_sfx": true
+ },
+ "robot": {"mouth": false, 
+  "style": "day",
+  "seed": 21,
+  "start_pose": "present"
+ },
+ "overlays": {
+  "brand": true,
+  "title": {
+   "text": "19 990 ₽",
+   "sub": "лампочку не выключить",
+   "until": 4.6
+  },
+  "endcard": {
+   "from_end": 1.5,
+   "lines": [
+    "Ведущий — персонаж, факты — настоящие",
+    "Источники — в описании"
+   ],
+   "brand": "NeuroTech RU",
+   "handle": "@neurotech-ru"
+  }
+ },
+ "captions": true,
+ "shots": [
+  {
+   "start": 0,
+   "set": "studio",
+   "camera": {
+    "from": "close",
+    "to": {
+     "preset": "close",
+     "zoom_mul": 1.04
+    },
+    "punch": [
+     {
+      "at": "@лампочку",
+      "amount": 0.05
+     }
+    ]
+   },
+   "robot": [
+    {
+     "at": "@значок",
+     "gesture": "nod",
+     "dur": 0.7,
+     "amp": 0.6
+    },
+    {
+     "at": "@не",
+     "pose": "point_up",
+     "dur": 0.35,
+     "hold": 0.55
+    },
+    {
+     "at": "@выключить+0.2",
+     "gesture": "shake",
+     "dur": 0.6,
+     "amp": 0.6
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "pin",
+         "params": {
+          "led": "on",
+          "led_size": 1.6,
+          "body": [
+           228,
+           214,
+           186
+          ]
+         }
+        },
+        "scale": 1.3
+       }
+      ],
+      "glow": 0.25
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@выключить",
+     "name": "beep_q",
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "start": "@Это",
+   "view": "fullscreen",
+   "transition": "screen_zoom",
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "icon",
+      "name": "pin",
+      "label": "Кнопка → запись",
+      "params": {
+       "led": "on",
+       "rec": "waves",
+       "press_at": "@кнопку",
+       "led_size": 1.4,
+       "body": [
+        228,
+        214,
+        186
+       ]
+      },
+      "glow": 0.35
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@кнопку",
+     "name": "click",
+     "gain_db": -6
+    },
+    {
+     "at": "@кнопку+0.25",
+     "name": "beep_q",
+     "gain_db": -14
+    }
+   ]
+  },
+  {
+   "start": "@После",
+   "view": "fullscreen",
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "icon",
+      "name": "notes",
+      "label": "Итоги + вопросы",
+      "switch": 0.4,
+      "params": {
+       "rows": 3,
+       "question": true,
+       "stagger": 0.5
+      }
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": 0.05,
+     "name": "flip",
+     "gain_db": -8
+    },
+    {
+     "at": "@вопросы",
+     "name": "ding",
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "start": "@Вечером",
+   "set": "studio",
+   "transition": "screen_zoom",
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.08
+    },
+    "push": 0.03
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "expr": "happy"
+    },
+    {
+     "at": 0.1,
+     "pose": "present",
+     "dur": 0.4
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "eyes",
+      "expr": "happy"
+     }
+    }
+   ],
+   "panel": [
+    {
+     "at": 0.15,
+     "side": "right",
+     "size": [
+      340,
+      300
+     ],
+     "show": {
+      "type": "group",
+      "label": "Вечером: планы",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "moon"
+        },
+        "x": -0.5,
+        "y": -0.18,
+        "scale": 0.78
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "calendar",
+         "params": {
+          "date": "завтра"
+         }
+        },
+        "x": 0.45,
+        "y": -0.18,
+        "scale": 0.78,
+        "at": "@планы"
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@планы",
+     "name": "flip",
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "start": "@Но",
+   "set": "studio",
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.08
+    },
+    "push": 0.03
+   },
+   "robot": [
+    {
+     "at": 0.05,
+     "do": "shrug",
+     "hold": 1.4
+    },
+    {
+     "at": 0.0,
+     "expr": "squint"
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "eyes",
+      "expr": "squint"
+     }
+    }
+   ],
+   "panel": [
+    {
+     "at": 0.1,
+     "side": "right",
+     "size": [
+      340,
+      300
+     ],
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "text",
+         "text": "Без подписки:",
+         "typed": false
+        },
+        "y": -0.74,
+        "scale": 0.95
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "hourglass",
+         "params": {
+          "dur": 2.4
+         }
+        },
+        "x": -0.6,
+        "y": 0.2,
+        "scale": 0.68
+       },
+       {
+        "show": {
+         "type": "number",
+         "value": 10,
+         "from": 0,
+         "dur": 0.8,
+         "suffix": " ч/мес"
+        },
+        "x": 0.4,
+        "y": 0.2,
+        "scale": 0.7,
+        "at": "@десять"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "start": "@Безлимит",
+   "view": "fullscreen",
+   "transition": "screen_zoom",
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "text",
+         "text": "Безлимит:",
+         "typed": false
+        },
+        "y": -0.84,
+        "scale": 0.7
+       },
+       {
+        "show": {
+         "type": "number",
+         "value": 1190,
+         "from": 0,
+         "dur": 1.0,
+         "suffix": " ₽/мес"
+        },
+        "y": -0.3,
+        "scale": 0.85
+       },
+       {
+        "show": {
+         "type": "cells",
+         "n": 3,
+         "dur": 0.4,
+         "color": [
+          140,
+          180,
+          160
+         ]
+        },
+        "x": -0.81,
+        "y": 0.42,
+        "scale": 0.19,
+        "at": "@первые"
+       },
+       {
+        "show": {
+         "type": "cells",
+         "n": 9,
+         "dur": 0.9,
+         "color": [
+          255,
+          196,
+          92
+         ]
+        },
+        "x": 0.2,
+        "y": 0.42,
+        "scale": 0.8,
+        "at": "@первые+0.3"
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "пробный период",
+         "typed": false
+        },
+        "x": -0.62,
+        "y": 0.75,
+        "scale": 0.5,
+        "at": "@бесплатно"
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@бесплатно",
+     "name": "ding",
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "start": "@Сам",
+   "set": "studio",
+   "transition": "screen_zoom",
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.0
+    },
+    "to": {
+     "preset": "panel",
+     "zoom_mul": 1.08
+    }
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "expr": "neutral"
+    },
+    {
+     "at": 0.1,
+     "look": [
+      0.35,
+      -0.15
+     ],
+     "dur": 0.3
+    },
+    {
+     "at": "@собеседники",
+     "gesture": "nod",
+     "dur": 0.6,
+     "amp": 0.5
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": "eyes"
+    }
+   ],
+   "panel": [
+    {
+     "at": 0.15,
+     "side": "right",
+     "size": [
+      340,
+      300
+     ],
+     "show": {
+      "type": "group",
+      "label": "«Вы не против?»",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "users"
+        },
+        "y": 0.05,
+        "scale": 0.9
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "chat",
+         "color": [
+          255,
+          196,
+          92
+         ]
+        },
+        "x": 0.62,
+        "y": -0.62,
+        "scale": 0.42,
+        "at": "@против"
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@против",
+     "name": "beep_q",
+     "gain_db": -10
+    }
+   ]
+  },
+  {
+   "start": "@Вы",
+   "set": "studio",
+   "camera": {
+    "from": "close",
+    "to": {
+     "preset": "close",
+     "zoom_mul": 1.03
+    }
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "pose": "neutral",
+     "dur": 0.4
+    },
+    {
+     "at": "@выключить+0.5",
+     "do": "shrug",
+     "hold": 1.0
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "pin",
+         "params": {
+          "led": "on",
+          "flicker_at": "@выключить",
+          "led_size": 1.6,
+          "body": [
+           228,
+           214,
+           186
+          ]
+         }
+        },
+        "y": -0.12,
+        "scale": 1.0
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "Надели бы?",
+         "typed": false
+        },
+        "y": 0.82,
+        "scale": 0.72
+       }
+      ],
+      "glow": 0.25
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@выключить",
+     "name": "blip",
+     "gain_db": -12
+    }
+   ]
+  }
+ ]
+}

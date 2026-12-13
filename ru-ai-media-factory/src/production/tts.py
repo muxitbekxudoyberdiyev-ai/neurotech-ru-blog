@@ -1,7 +1,7 @@
 """Text-to-speech via ElevenLabs with character timestamps.
 
 Usage:
-    python -m src.production.tts <episode_id> [--voice VOICE_ID] [--speed 1.05]
+    python -m src.production.tts <episode_id> [--voice VOICE_ID] [--speed 1.05] [--stability 0.5] [--style 0.15]
 
 Reads the "Полный текст для озвучки" section of storage/episodes/<id>/script.md,
 writes storage/audio/<id>.mp3 (raw TTS) and storage/episodes/<id>/words.json
@@ -48,12 +48,13 @@ def narration_text(episode_id: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def synthesize(text: str, key: str, voice: str, model: str, speed: float) -> dict:
+def synthesize(text: str, key: str, voice: str, model: str, speed: float,
+               stability: float = 0.5, style: float = 0.15) -> dict:
     body = json.dumps({
         "text": text,
         "model_id": model,
         "language_code": "ru",
-        "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.15,
+        "voice_settings": {"stability": stability, "similarity_boost": 0.75, "style": style,
                            "use_speaker_boost": True, "speed": speed},
     }).encode()
     req = urllib.request.Request(
@@ -91,6 +92,8 @@ def main() -> None:
     ap.add_argument("episode_id")
     ap.add_argument("--voice")
     ap.add_argument("--speed", type=float, default=1.1)
+    ap.add_argument("--stability", type=float, default=0.5)
+    ap.add_argument("--style", type=float, default=0.15)
     args = ap.parse_args()
 
     env = load_env()
@@ -102,7 +105,7 @@ def main() -> None:
 
     text = narration_text(args.episode_id)
     print(f"{len(text.split())} words, {len(text)} chars -> voice {voice}, speed {args.speed}")
-    res = synthesize(text, key, voice, model, args.speed)
+    res = synthesize(text, key, voice, model, args.speed, args.stability, args.style)
 
     AUDIO.mkdir(parents=True, exist_ok=True)
     mp3 = AUDIO / f"{args.episode_id}.mp3"
@@ -110,6 +113,7 @@ def main() -> None:
     words = words_from_alignment(res.get("normalized_alignment") or res["alignment"])
     out = EPISODES / args.episode_id / "words.json"
     out.write_text(json.dumps({"voice": voice, "model": model, "speed": args.speed,
+                               "stability": args.stability, "style": args.style,
                                "text": text, "words": words}, ensure_ascii=False, indent=1),
                    encoding="utf-8")
     print(f"audio: {mp3}  duration~{words[-1]['end']:.1f}s  words: {len(words)}")

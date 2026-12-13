@@ -10,7 +10,7 @@
   "auto_sfx": true,
   "sfx_library": {"elephant_trumpet": "storage/audio/sfx/elephant_trumpet.mp3"}
  },
- "robot": {"style": "day", "seed": 14, "start_pose": "present"},
+ "robot": {"mouth": false, "style": "day", "seed": 14, "start_pose": "present"},
  "overlays": {
   "brand": true,
   "endcard": {"from_end": 1.9, "lines": ["Ведущий — персонаж, факты — настоящие", "Источники — в описании"],

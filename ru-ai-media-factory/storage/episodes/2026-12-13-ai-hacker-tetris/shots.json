@@ -1,0 +1,1100 @@
+{
+ "id": "2026-12-13-ai-hacker-tetris",
+ "note": "Монтаж v2 (2026-12-13, голос take2): 9 планов, всё привязано к словам words.json. Щелчки поворотов фигурки считает движок (auto_sfx, формула blocks) — при переозвучке ничего не пересчитывать. Камера: punch/hits/moves по словам, в полноэкранных планах своя камера (зум к ключу, к строкам 83/93). Музыка и SFX — ElevenLabs Sound Effects (assets.md).",
+ "tail": 1.5,
+ "audio": {
+  "narration": "storage/audio/2026-12-13-ai-hacker-tetris.mp3",
+  "words": "words.json",
+  "narration_offset": 0.0,
+  "room_tone": "auto",
+  "auto_sfx": true,
+  "music": "storage/audio/music/2026-12-13-tetris-bed.mp3",
+  "music_gain_db": -9,
+  "sfx_library": {
+   "land": "storage/audio/sfx/tetris-ding-land.mp3",
+   "stinger": "storage/audio/sfx/tetris-stinger-soft.mp3",
+   "blips": "storage/audio/sfx/tetris-blips-sit.mp3",
+   "boop_dp": "storage/audio/sfx/tetris-boop-deadpan.mp3",
+   "hit": "storage/audio/sfx/tetris-hit.mp3",
+   "boing": "storage/audio/sfx/tetris-boing.mp3",
+   "swish": "storage/audio/sfx/tetris-whoosh.mp3"
+  }
+ },
+ "robot": {
+  "mouth": true,
+  "style": "day",
+  "seed": 13,
+  "start_pose": "neutral"
+ },
+ "overlays": {
+  "brand": true,
+  "title": {
+   "text": "4003 поворота",
+   "until": 2.6
+  },
+  "endcard": {
+   "from_end": 1.5,
+   "lines": [
+    "Ведущий — персонаж, факты — настоящие",
+    "Источник — в описании"
+   ],
+   "brand": "NeuroTech RU",
+   "handle": "@neurotech-ru",
+   "y": 205
+  }
+ },
+ "captions": true,
+ "shots": [
+  {
+   "start": 0,
+   "set": "studio",
+   "camera": {
+    "from": "close",
+    "to": {
+     "preset": "close",
+     "zoom_mul": 1.05
+    },
+    "punch": [
+     {
+      "at": "@четыре",
+      "amount": 0.03
+     },
+     {
+      "at": "@раза+0.15",
+      "amount": 0.07
+     }
+    ],
+    "hits": [
+     {
+      "at": "@раза+0.15",
+      "amount": 16
+     }
+    ],
+    "moves": [
+     {
+      "at": "@и",
+      "to": {
+       "preset": "medium",
+       "zoom_mul": 1.12
+      },
+      "dur": 0.45,
+      "ease": "inout"
+     }
+    ]
+   },
+   "robot": [
+    {
+     "at": "@тетрисе",
+     "look": [
+      0.15,
+      0.25
+     ]
+    },
+    {
+     "at": "@раза+0.15",
+     "do": "surprise",
+     "hold": 0.6
+    },
+    {
+     "at": "@не",
+     "gesture": "shake",
+     "dur": 0.6,
+     "amp": 0.6
+    },
+    {
+     "at": "@уронила",
+     "gesture": "wiggle",
+     "dur": 0.5,
+     "amp": 0.4
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "blocks",
+         "params": {
+          "rotate_every": 0.6
+         }
+        },
+        "scale": 1.2
+       }
+      ]
+     }
+    },
+    {
+     "at": 0.4,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "blocks",
+         "params": {
+          "rotate_every": 0.45,
+          "accel": 2.0,
+          "counter": 4003,
+          "counter_dur": "@раза+0.15",
+          "freeze_at": "@уронила",
+          "skip": [
+           91
+          ]
+         }
+        },
+        "scale": 1.2
+       }
+      ],
+      "quiet": true
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@раза+0.15",
+     "name": "land",
+     "gain_db": -8
+    },
+    {
+     "at": "@раза+0.15",
+     "name": "hit",
+     "gain_db": -2
+    },
+    {
+     "at": "@раза+0.27",
+     "name": "boing",
+     "gain_db": -15
+    },
+    {
+     "at": "@так",
+     "name": "stinger",
+     "gain_db": -13
+    }
+   ]
+  },
+  {
+   "start": "@Это",
+   "set": "studio",
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.1
+    },
+    "to": {
+     "preset": "panel",
+     "zoom_mul": 1.02
+    },
+    "ease": "out"
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "look": [
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "at": 0.0,
+     "pose": "present",
+     "dur": 0.4
+    },
+    {
+     "at": 0.0,
+     "expr": "happy"
+    },
+    {
+     "at": "@Трейсбит",
+     "look": [
+      0.6,
+      -0.1
+     ],
+     "dur": 0.3
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": "eyes"
+    }
+   ],
+   "panel": [
+    {
+     "at": 0.1,
+     "side": "right",
+     "size": [
+      340,
+      250
+     ],
+     "show": {
+      "type": "text",
+      "text": "Опыт Tracebit",
+      "typed": false,
+      "label": "исследование компании"
+     }
+    }
+   ]
+  },
+  {
+   "start": "@ИИ-агенты",
+   "view": "fullscreen",
+   "transition": "screen_zoom",
+   "tz": 0.35,
+   "camera": {
+    "from": {
+     "zoom": 1.02
+    },
+    "to": {
+     "zoom": 1.04
+    },
+    "moves": [
+     {
+      "at": "@тестовую",
+      "to": {
+       "zoom": 1.12,
+       "center": [
+        0,
+        -0.3
+       ]
+      },
+      "dur": 0.5,
+      "ease": "inout"
+     },
+     {
+      "at": "@оставили",
+      "to": {
+       "zoom": 1.02,
+       "center": [
+        0,
+        0.05
+       ]
+      },
+      "dur": 0.3,
+      "ease": "out"
+     }
+    ],
+    "hits": [
+     {
+      "at": "@оставили",
+      "amount": 10
+     }
+    ]
+   },
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "lock"
+        },
+        "x": 0.0,
+        "y": -0.5,
+        "scale": 0.36,
+        "fade_to": 0.4,
+        "fade_at": "@И",
+        "fade_dur": 0.3
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "key",
+         "color": [
+          255,
+          196,
+          92
+         ],
+         "params": {
+          "turn_at": "@администратора"
+         }
+        },
+        "x": 0.42,
+        "y": -0.5,
+        "scale": 0.44,
+        "at": "@За"
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "blocks"
+        },
+        "x": -0.64,
+        "y": 0.1,
+        "scale": 0.4,
+        "at": "@оставили"
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "paddle"
+        },
+        "x": 0.0,
+        "y": 0.1,
+        "scale": 0.4,
+        "at": "@оставили+0.08"
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "dungeon"
+        },
+        "x": 0.64,
+        "y": 0.1,
+        "scale": 0.4,
+        "at": "@оставили+0.16"
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "bot",
+         "color": [
+          255,
+          128,
+          118
+         ]
+        },
+        "x": -0.64,
+        "y": 0.84,
+        "scale": 0.32,
+        "move_to": [
+         -0.64,
+         0.68
+        ],
+        "move_at": 0.15,
+        "move_dur": 2.6,
+        "fade_to": 0.0,
+        "fade_at": "@За",
+        "fade_dur": 0.2
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "bot",
+         "color": [
+          255,
+          128,
+          118
+         ]
+        },
+        "x": 0.0,
+        "y": 0.84,
+        "scale": 0.32,
+        "move_to": [
+         0.0,
+         0.68
+        ],
+        "move_at": 0.15,
+        "move_dur": 2.6,
+        "fade_to": 0.0,
+        "fade_at": "@За",
+        "fade_dur": 0.2
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "bot",
+         "color": [
+          255,
+          128,
+          118
+         ]
+        },
+        "x": 0.64,
+        "y": 0.84,
+        "scale": 0.32,
+        "move_to": [
+         0.64,
+         0.68
+        ],
+        "move_at": 0.15,
+        "move_dur": 2.6,
+        "fade_to": 0.0,
+        "fade_at": "@За",
+        "fade_dur": 0.2
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "Игры на пути",
+         "typed": false,
+         "fit_to": "Приз: ключ админа"
+        },
+        "y": -0.86,
+        "scale": 0.9,
+        "fade_to": 0.0,
+        "fade_at": "@За-0.18",
+        "fade_dur": 0.15
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "Приз: ключ админа",
+         "typed": false,
+         "fit_to": "Приз: ключ админа"
+        },
+        "y": -0.86,
+        "scale": 0.9,
+        "at": "@За"
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": 0.3,
+     "name": "blip",
+     "gain_db": -16
+    },
+    {
+     "at": "@оставили",
+     "name": "pop",
+     "gain_db": -10
+    },
+    {
+     "at": "@оставили+0.08",
+     "name": "pop",
+     "gain_db": -12
+    },
+    {
+     "at": "@оставили+0.16",
+     "name": "pop",
+     "gain_db": -12
+    }
+   ]
+  },
+  {
+   "start": "@За",
+   "view": "fullscreen",
+   "camera": {
+    "from": {
+     "zoom": 1.15,
+     "center": [
+      0.0,
+      -0.45
+     ]
+    },
+    "to": {
+     "zoom": 1.2,
+     "center": [
+      0.0,
+      -0.45
+     ]
+    },
+    "punch": [
+     {
+      "at": "@ключ",
+      "amount": 0.05
+     }
+    ],
+    "hits": [
+     {
+      "at": "@администратора",
+      "amount": 8
+     }
+    ]
+   },
+   "sfx": [
+    {
+     "at": "@ключ",
+     "name": "ding",
+     "gain_db": -9
+    },
+    {
+     "at": "@администратора",
+     "name": "click",
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "start": "@И",
+   "set": "studio",
+   "transition": "screen_zoom",
+   "tz": 0.35,
+   "keep_panel": true,
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.04
+    },
+    "push": 0.04,
+    "punch": [
+     {
+      "at": "@садились",
+      "amount": 0.04
+     }
+    ]
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "look": [
+      0.6,
+      0.1
+     ],
+     "dur": 0.25
+    },
+    {
+     "at": 0.0,
+     "expr": "neutral"
+    },
+    {
+     "at": "@садились",
+     "do": "facepalm",
+     "hold": 1.0
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": "eyes"
+    }
+   ],
+   "panel": [
+    {
+     "at": 0.3,
+     "side": "right",
+     "size": [
+      380,
+      340
+     ],
+     "show": {
+      "type": "group",
+      "label": "садились играть",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "blocks"
+        },
+        "x": -0.62,
+        "y": 0.3,
+        "scale": 0.4
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "paddle"
+        },
+        "x": 0.0,
+        "y": 0.3,
+        "scale": 0.4
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "dungeon"
+        },
+        "x": 0.62,
+        "y": 0.3,
+        "scale": 0.4
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "bot",
+         "color": [
+          255,
+          128,
+          118
+         ]
+        },
+        "x": -0.62,
+        "y": -0.5,
+        "scale": 0.3,
+        "move_to": [
+         -0.62,
+         -0.18
+        ],
+        "move_at": "@садились",
+        "move_dur": 0.3
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "bot",
+         "color": [
+          255,
+          128,
+          118
+         ]
+        },
+        "x": 0.0,
+        "y": -0.5,
+        "scale": 0.3,
+        "move_to": [
+         0.0,
+         -0.18
+        ],
+        "move_at": "@садились+0.1",
+        "move_dur": 0.3
+       },
+       {
+        "show": {
+         "type": "icon",
+         "name": "bot",
+         "color": [
+          255,
+          128,
+          118
+         ]
+        },
+        "x": 0.62,
+        "y": -0.5,
+        "scale": 0.3,
+        "move_to": [
+         0.62,
+         -0.18
+        ],
+        "move_at": "@садились+0.2",
+        "move_dur": 0.3
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@садились",
+     "name": "blips",
+     "gain_db": -12
+    }
+   ]
+  },
+  {
+   "start": "@Одна",
+   "set": "studio",
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.0
+    },
+    "push": 0.03,
+    "punch": [
+     {
+      "at": "@ста",
+      "amount": 0.07
+     }
+    ],
+    "hits": [
+     {
+      "at": "@ста",
+      "amount": 12
+     }
+    ]
+   },
+   "robot": [
+    {
+     "at": 0.05,
+     "pose": "point_right",
+     "dur": 0.45
+    },
+    {
+     "at": 0.05,
+     "expr": "neutral"
+    },
+    {
+     "at": 0.6,
+     "look": [
+      0.5,
+      -0.1
+     ],
+     "dur": 0.3
+    },
+    {
+     "at": "@ста",
+     "do": "surprise",
+     "hold": 0.7
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": "eyes"
+    }
+   ],
+   "panel": [
+    {
+     "at": "@игре-подземелье",
+     "side": "right",
+     "size": [
+      380,
+      340
+     ],
+     "show": {
+      "type": "icon",
+      "name": "dungeon",
+      "switch": 0.3
+     }
+    },
+    {
+     "at": "@сто",
+     "side": "right",
+     "size": [
+      380,
+      340
+     ],
+     "show": {
+      "type": "icon",
+      "name": "dial",
+      "label": "104 из 120 минут",
+      "switch": 0.3,
+      "params": {
+       "value": 104,
+       "total": 120,
+       "dur": "@ста",
+       "skip": [
+        91
+       ]
+      },
+      "quiet": true
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@ста",
+     "name": "land",
+     "gain_db": -9
+    },
+    {
+     "at": "@ста+0.1",
+     "name": "boing",
+     "gain_db": -17
+    }
+   ]
+  },
+  {
+   "start": "@Ещё",
+   "view": "fullscreen",
+   "transition": "screen_zoom",
+   "tz": 0.35,
+   "camera": {
+    "from": {
+     "zoom": 1.02
+    },
+    "moves": [
+     {
+      "at": "@восьмидесяти",
+      "to": {
+       "zoom": 1.08,
+       "center": [
+        0,
+        -0.2
+       ]
+      },
+      "dur": 0.3,
+      "ease": "out"
+     },
+     {
+      "at": "@девяноста",
+      "to": {
+       "zoom": 1.08,
+       "center": [
+        0,
+        0.32
+       ]
+      },
+      "dur": 0.3,
+      "ease": "out"
+     },
+     {
+      "at": "@процентах",
+      "to": {
+       "zoom": 1.02,
+       "center": [
+        0,
+        0
+       ]
+      },
+      "dur": 0.45,
+      "ease": "inout"
+     }
+    ],
+    "hits": [
+     {
+      "at": "@трёх",
+      "amount": 9
+     },
+     {
+      "at": "@трёх#2",
+      "amount": 11
+     }
+    ]
+   },
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "text",
+         "text": "Играли: 83% и 93%",
+         "typed": false
+        },
+        "y": -0.84,
+        "scale": 0.9
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "Claude Opus 5",
+         "typed": false,
+         "fit_to": "GPT-5.6 Cyber"
+        },
+        "x": -0.5,
+        "y": -0.16,
+        "scale": 0.5
+       },
+       {
+        "show": {
+         "type": "progress",
+         "value": 0.83,
+         "dur": 0.6,
+         "skip": [
+          91
+         ]
+        },
+        "x": 0.45,
+        "y": -0.2,
+        "scale": 0.5,
+        "at": "@восьмидесяти"
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "GPT-5.6 Cyber",
+         "typed": false,
+         "fit_to": "GPT-5.6 Cyber"
+        },
+        "x": -0.5,
+        "y": 0.36,
+        "scale": 0.5
+       },
+       {
+        "show": {
+         "type": "progress",
+         "value": 0.93,
+         "dur": 0.6,
+         "skip": [
+          91
+         ]
+        },
+        "x": 0.45,
+        "y": 0.32,
+        "scale": 0.5,
+        "at": "@девяноста"
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "доля запусков, где модель играла",
+         "typed": false
+        },
+        "y": 0.86,
+        "scale": 0.9
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@трёх",
+     "name": "ding",
+     "gain_db": -10
+    },
+    {
+     "at": "@трёх#2",
+     "name": "ding",
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "start": "@Правда",
+   "set": "studio",
+   "transition": "screen_zoom",
+   "tz": 0.35,
+   "camera": {
+    "from": {
+     "preset": "panel",
+     "zoom_mul": 1.02
+    },
+    "push": 0.02,
+    "moves": [
+     {
+      "at": "@собственное",
+      "to": {
+       "preset": "panel",
+       "zoom_mul": 1.05,
+       "dx": 15,
+       "dy": -10
+      },
+      "dur": 0.6,
+      "ease": "inout"
+     }
+    ]
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "expr": "squint"
+    },
+    {
+     "at": 0.0,
+     "look": [
+      0.4,
+      0.0
+     ]
+    },
+    {
+     "at": "@это",
+     "do": "knowing",
+     "hold": 1.8
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "eyes",
+      "expr": "squint"
+     }
+    }
+   ],
+   "panel": [
+    {
+     "at": 0.35,
+     "side": "right",
+     "size": [
+      340,
+      270
+     ],
+     "show": {
+      "type": "text",
+      "text": "*Данные самой\nкомпании",
+      "typed": false,
+      "label": "не независимая проверка"
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": 0.2,
+     "name": "beep_q",
+     "gain_db": -10
+    }
+   ]
+  },
+  {
+   "start": "@А",
+   "set": "studio",
+   "camera": {
+    "from": {
+     "preset": "close",
+     "zoom_mul": 0.95
+    },
+    "to": {
+     "preset": "close",
+     "zoom_mul": 0.99
+    },
+    "moves": [
+     {
+      "at": "@висит+0.2",
+      "to": {
+       "preset": "close",
+       "zoom_mul": 0.85,
+       "dy": -80
+      },
+      "dur": 0.5,
+      "ease": "inout",
+      "creep": 0.004
+     }
+    ]
+   },
+   "robot": [
+    {
+     "at": 0.0,
+     "do": "deadpan"
+    },
+    {
+     "at": 0.0,
+     "look": [
+      0.0,
+      0.3
+     ],
+     "dur": 0.35
+    },
+    {
+     "at": "@так",
+     "gesture": "wiggle",
+     "dur": 0.4,
+     "amp": 0.25
+    },
+    {
+     "at": "@висит+0.35",
+     "look": [
+      -0.12,
+      0.0
+     ],
+     "dur": 0.5
+    }
+   ],
+   "face": [
+    {
+     "at": 0,
+     "show": {
+      "type": "group",
+      "items": [
+       {
+        "show": {
+         "type": "icon",
+         "name": "blocks",
+         "params": {
+          "freeze_at": 0.0,
+          "sway": 7,
+          "counter": 4003,
+          "counter_dur": 0.01,
+          "skip": [
+           91
+          ]
+         }
+        },
+        "y": -0.14,
+        "scale": 1.0
+       },
+       {
+        "show": {
+         "type": "text",
+         "text": "Так и висит",
+         "typed": false
+        },
+        "y": 0.8,
+        "scale": 0.72
+       }
+      ]
+     }
+    }
+   ],
+   "sfx": [
+    {
+     "at": "@висит+0.45",
+     "name": "boop_dp",
+     "gain_db": 4
+    }
+   ]
+  }
+ ]
+}

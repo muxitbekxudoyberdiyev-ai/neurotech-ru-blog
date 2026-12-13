@@ -48,6 +48,13 @@ POSES: dict[str, dict] = {
     "look_left": dict(head_turn=-0.6, look_x=-0.9, head_tilt=2),
     "look_right": dict(head_turn=0.6, look_x=0.9, head_tilt=-2),
     "look_camera": dict(head_turn=0.0, look_x=0.0, look_y=0.0),
+    # acting poses (2026-12-13, Tetris edit): palm over the right half of the face-screen, hand on hip +
+    # head tilt to camera ("I know"), flat stare with dropped shoulders
+    "facepalm": dict(arm_r=166, elb_r=80, hand_r="open", front_r=True, head_tilt=-7, head_dy=10, look_y=0.5,
+                     squash=0.98, arm_l=4),
+    "knowing": dict(arm_l=52, elb_l=-116, hand_l="mitt", head_tilt=9, head_turn=0.0, look_x=0.0, look_y=0.0,
+                    lean=-1.5),
+    "deadpan": dict(arm_l=3, arm_r=3, head_dy=5, squash=0.985),
 }
 
 # composite actions: what one word in shots.json expands to
@@ -66,6 +73,9 @@ ACTIONS = {
     "surprise": ("surprise", "wide", "hop"),
     "celebrate": ("celebrate", "happy", "hop"),
     "sad": ("sad", "sad", None),
+    "facepalm": ("facepalm", "closed", None),
+    "knowing": ("knowing", "squint", "nod"),
+    "deadpan": ("deadpan", "flat", None),
 }
 
 GESTURES = ("wave", "nod", "shake", "hop", "shrug", "wiggle")
@@ -116,7 +126,7 @@ class RobotTrack:
             self.expr(t + 0.05, ex)
         if ge:
             gdur = {"hop": 0.5, "nod": 0.9, "shake": 0.9, "shrug": 0.6}.get(ge, hold or 1.4)
-            self.gesture(t + (0.12 if pose else 0.0), ge, gdur)
+            self.gesture(t + (0.12 if pose else 0.0), ge, gdur, 0.6 if name == "knowing" else 1.0)
         if hold is not None:
             if pose:
                 self.pose(t + hold, "neutral", 0.5)
@@ -224,7 +234,7 @@ class RobotTrack:
                 mode = prev
         elif mode == "wide":
             op = 0.75 + 0.4 * e_back(u / 0.3, 2.6) if u < 0.6 else 1.08
-        if mode in ("neutral", "wide", "sad", "squint") and u > 0.4:
+        if mode in ("neutral", "wide", "sad", "squint", "flat") and u > 0.4:
             for b in self._blinks:
                 if b <= t < b + 0.14:
                     op *= abs(math.cos(math.pi * (t - b) / 0.14))
