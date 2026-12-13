@@ -40,9 +40,9 @@
    "face": [{"at": 0, "show": {"type": "eyes", "expr": "happy"}}],
    "panel": [{"at": 0.2, "side": "right", "size": [420, 380], "show": {"type": "group", "items": [
      {"show": {"type": "icon", "name": "users"}, "y": -0.6, "scale": 0.55},
-     {"show": {"type": "text", "text": "Стив Чен", "typed": false}, "y": 0.0, "scale": 0.55, "at": "@Стив"},
-     {"show": {"type": "text", "text": "Чад Хёрли", "typed": false}, "y": 0.36, "scale": 0.55, "at": "@Чад"},
-     {"show": {"type": "text", "text": "Джавед Карим", "typed": false}, "y": 0.72, "scale": 0.55, "at": "@Джавед"}]}}],
+     {"show": {"type": "text", "text": "Стив Чен", "typed": false, "fit_to": "Джавед Карим"}, "y": 0.0, "scale": 0.55, "at": "@Стив"},
+     {"show": {"type": "text", "text": "Чад Хёрли", "typed": false, "fit_to": "Джавед Карим"}, "y": 0.36, "scale": 0.55, "at": "@Чад"},
+     {"show": {"type": "text", "text": "Джавед Карим", "typed": false, "fit_to": "Джавед Карим"}, "y": 0.72, "scale": 0.55, "at": "@Джавед"}]}}],
    "sfx": [{"at": "@Стив", "name": "click"}, {"at": "@Чад", "name": "click"}, {"at": "@Джавед", "name": "click"}]},
 
   {"start": "@Задумка", "view": "fullscreen", "transition": "screen_zoom",

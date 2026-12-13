@@ -92,6 +92,13 @@ class Renderer:
         d.text((W / 2, 120), tt["text"], font=f, fill=(*EYE, 255), anchor="mm")
         glow = layer.filter(ImageFilter.GaussianBlur(12))
         out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+        # dark backing plate so the title stays readable over bright sets (window light)
+        plate = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+        pw = d.textlength(tt["text"], font=f) + 120
+        ph_bottom = 275 if tt.get("sub") else 190
+        ImageDraw.Draw(plate).rounded_rectangle([(W - pw) / 2, 45, (W + pw) / 2, ph_bottom], 36,
+                                                fill=(9, 13, 24, 175))
+        out.alpha_composite(plate.filter(ImageFilter.GaussianBlur(3)))
         out.alpha_composite(glow)
         d2 = ImageDraw.Draw(out)
         d2.text((W / 2, 120), tt["text"], font=f, fill=(245, 252, 255, 255), anchor="mm",
@@ -223,8 +230,15 @@ class Renderer:
         pw, ph = int(cam.s(psz[0]) * max(0.05, k)), int(cam.s(psz[1]) * max(0.05, k))
         if pw < 8:
             return
+        # keep the panel inside the frame: shrink if wider than the safe area, then clamp its centre
+        safe = 76
+        if pw > W - 2 * safe:
+            f = (W - 2 * safe) / pw
+            pw, ph = int(pw * f), int(ph * f)
         spr = panel_sprite(cur, prev, t, (pw, ph), clamp(appear * 1.6))
         cx, cy = cam.p(wx, wy)
+        cx = min(max(cx, safe + spr.width / 2), W - safe - spr.width / 2)
+        cy = min(max(cy, 260 + spr.height / 2), H - 560 - spr.height / 2) if H - 560 - 260 > spr.height else cy
         # beam from the face-screen to the panel
         sx, sy = cam.p(*screen_center_world(st, base_xy))
         ex = cx - sgn * pw / 2

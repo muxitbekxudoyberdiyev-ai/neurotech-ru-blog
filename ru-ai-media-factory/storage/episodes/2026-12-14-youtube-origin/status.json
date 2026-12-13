@@ -2,10 +2,17 @@
   "id": "2026-12-14-youtube-origin",
   "format": "short",
   "rubric": "Домовой объясняет",
-  "stage": "factcheck",
+  "stage": "published",
   "factcheck": "PASS",
-  "qc": null,
-  "youtube_video_id": null,
+  "qc": "PASS",
+  "youtube_video_id": "Qm7ckO9fq78",
   "blog_slug": "youtube-origin",
-  "updated": "2026-12-14T10:00:00+03:00"
+  "voice": "Nikolay 3EuKHIEZbSzrHGNmdYsx",
+  "updated": "2026-12-13T09:30:00+03:00",
+  "instagram": {
+    "account": "neurotech_ru",
+    "status": "pending",
+    "date": "2026-12-13"
+  },
+  "youtube_privacy": "public"
 }

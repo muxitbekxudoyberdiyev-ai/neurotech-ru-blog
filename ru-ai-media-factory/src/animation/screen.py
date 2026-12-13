@@ -388,7 +388,8 @@ def draw_content(d: ImageDraw.ImageDraw, box, item: dict, tl: float, t: float, e
         txt = item["text"]
         n = len(txt) if not item.get("typed", True) else int(tl * item.get("cps", 16))
         lines = txt.split("\n")
-        f = _fit(max(lines, key=len), ui_font, 0.26 * U / max(1, len(lines)) ** 0.35, 0.86 * bw, d)
+        # fit_to: size all texts of a group by the same reference string so they match
+        f = _fit(item.get("fit_to") or max(lines, key=len), ui_font, 0.26 * U / max(1, len(lines)) ** 0.35, 0.86 * bw, d)
         lh = f.size * 1.15
         y = cy - (len(lines) - 1) * lh / 2 - (0.12 * U if label else 0)
         left = n
