@@ -3,16 +3,22 @@
   "format": "short",
   "style": "doodle-shorts-remotion",
   "script": "script-v2.md",
-  "stage": "uploaded",
+  "stage": "published",
   "factcheck": "PASS",
   "factcheck_report": "factcheck-v2.md",
   "owner_script_approved": "2026-12-14",
   "voice": "storage/audio/2026-12-15-mechanical-turk-v2.mp3 (Dmitry, multilingual_v2, speed 1.2, stab 0.35, style 0.45, atempo 1.15, 53.2 s)",
   "render_project": "doodle/",
   "qc": "PASS",
-  "youtube_video_id": "GXVaGls7Yu8",
+  "youtube_video_id": "hSuANw7uojo",
   "qc_report": "qc.md",
   "factcheck_blog": "PASS",
-  "final_sha256": "35695f3642400c7f3cdbfbaf62d3f381c45e3a44e34d72d6e5df7d0304aa883e",
-  "youtube_privacy": "private"
+  "final_sha256": "9743e3a42300c84e6ef6d8e6993ac383d82dd1c6973c25d22b3d10bb8663af3c",
+  "youtube_privacy": "public",
+  "youtube_old_version": {
+    "id": "GXVaGls7Yu8",
+    "privacy": "private",
+    "reason": "owner: blurry/dark render, replaced by final-v2"
+  },
+  "final_file": "final-v2.mp4"
 }
