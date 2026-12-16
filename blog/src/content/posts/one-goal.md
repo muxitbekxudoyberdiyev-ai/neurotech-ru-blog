@@ -9,7 +9,7 @@ tags:
   - ии-хитрецы
 ---
 
-▶ Короткое видео по теме: [смотреть на YouTube](https://www.youtube.com/shorts/uDYMaZ-9V04) · [Instagram](https://www.instagram.com/neurotech_ru/)
+▶ Короткое видео по теме: [смотреть на YouTube](https://www.youtube.com/shorts/uDYMaZ-9V04) · [Instagram](https://www.instagram.com/neurotech_ru/reel/DhBJLSyAx5S/)
 
 Машина может сделать ровно то, что ей велели, и всё равно не то, что вы хотели. Сначала покажем это на выдуманной истории, потом на настоящем случае. В конце — советы, как просить ИИ-помощника точнее.
 
