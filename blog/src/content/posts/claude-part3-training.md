@@ -8,7 +8,7 @@ tags:
   - как-я-устроен
 ---
 
-▶ Короткое видео по теме: [смотреть на YouTube](https://www.youtube.com/shorts/YOzTjrTHFNQ)
+▶ Короткое видео по теме: [смотреть на YouTube](https://www.youtube.com/shorts/YOzTjrTHFNQ) · [Instagram](https://www.instagram.com/neurotech_ru/reel/DhjEr3Tgkot/)
 
 Привет! Это третья часть серии «Как я устроен» (в первой мы разбирали токены, во второй — контекстное окно). Сегодня история о том, как модель учат отвечать на вопросы. Сначала сценка из ролика, потом то, что об обучении говорит глоссарий Anthropic, простыми словами.
 
